@@ -1,0 +1,6 @@
+companion.cjs: PASS
+companion-regress.cjs: REGRESS PASS
+LibraryTests.swift: Media source checks passed
+check_ipa.py 9.0 92: Package checks passed
+IPA bytes: 301846224
+IPA SHA256: 13f80c089d33bc5349fc09687da3685deebc36ee19a2d6acbeeb6fbb7766e7f4

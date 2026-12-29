@@ -1,0 +1,1397 @@
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/Companion/mio-full.html b/app/Companion/mio-full.html
+--- a/app/Companion/mio-full.html	2026-12-29 09:28:36
++++ b/app/Companion/mio-full.html	2026-12-29 09:51:02
+@@ -1,4 +1,4 @@
+-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>星弦</title>
++<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>星弦 Pro</title>
+ <style>
+ *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;font-family:-apple-system,"PingFang SC",sans-serif;color:#fff;background:#1a1025;overflow:hidden}
+ .glass{background:rgba(255,255,255,.18);backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);border:1px solid rgba(255,255,255,.35);box-shadow:0 8px 32px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.5);border-radius:24px}
+@@ -64,7 +64,7 @@
+ <div id="stats" class="glass" style="position:absolute;left:16px;bottom:212px;z-index:5;padding:8px 12px;font-size:12px"></div>
+ </section>
+ 
+-<section class="page" id="chat"><header><h2>弥音</h2><button id="mute"></button></header><div id="msgs"></div><div id="chatstatus" role="status"></div><textarea maxlength="12000" id="inp" rows="2" placeholder="和弥音说话…"></textarea><div class="row"><button id="send" onclick="send()">发送</button><button onclick="voiceIn()">🎤 语音输入</button></div><small>最近 50 条文字保存在本机 · 附图仅本次显示</small></section>
++<section class="page" id="chat"><header><h2>弥音</h2><button id="mute"></button></header><div id="msgs"></div><div id="chatstatus" role="status"></div><textarea maxlength="12000" id="inp" rows="2" placeholder="和弥音说话…"></textarea><div class="row"><button id="send" onclick="send()">发送</button><button id="stopChat" hidden onclick="stopChat()">停止</button><button onclick="voiceIn()">🎤 语音输入</button></div><small>最近 50 条文字保存在本机 · 附图仅本次显示</small></section>
+ 
+ <section class="page" id="music"><h2>音乐</h2><input id="mq" placeholder="搜歌名/歌手"><div class="row"><button onclick="searchMusic()">搜索</button><button onclick="chartMusic()">华语热门</button></div><div id="mlist"></div><audio id="player" controls></audio><button class="wide" onclick="openNetease()">网易云登录播放（App内，不跳App）</button><small>网易云在App内打开官方网页登录播放，账号密码只进网易云官方页、本App不收集不保存；iTunes官方30秒试听保留为备用。网易云无官方个人开放API，不用第三方接口冒充。</small><div id="merr"></div></section>
+ 
+@@ -91,12 +91,14 @@
+ </nav>
+ <script src="v7.js"></script><script>
+ const $=id=>document.getElementById(id);
+-let state=JSON.parse(localStorage.getItem('xingxian_state')||'{"full":78,"water":73,"energy":84}');
+-let persona=JSON.parse(localStorage.getItem('xingxian_persona')||'{"gentle":80,"lively":60,"tsundere":40}');
++let state=readLocal('xingxian_state',{full:78,water:73,energy:84});
++if(!state||typeof state!=='object')state={full:78,water:73,energy:84};
++let persona=readLocal('xingxian_persona',{gentle:80,lively:60,tsundere:40});
++if(!persona||typeof persona!=='object')persona={gentle:80,lively:60,tsundere:40};
+ function save(){localStorage.setItem('xingxian_state',JSON.stringify(state));renderStats()}
+ function renderStats(){$('stats').textContent=`饱食 ${state.full} · 水分 ${state.water} · 活力 ${state.energy}`}
+ function note(t){$('float').textContent=t;$('float').style.opacity=1}
+-function go(p){if(p!=='func')stopMemo();if(p!=='chat')document.body.classList.remove('typing');if(p==='chat')requestAnimationFrame(()=>{$('msgs').scrollTop=1e9});document.querySelectorAll('.page').forEach(e=>e.classList.toggle('on',e.id===p));$('home').style.display=p==='home'?'block':'none';document.querySelectorAll('#dock button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));if(p==='home')summon()}
++function go(p){if(p!=='func')stopMemo();if(p!=='chat'){stopListen();stopVoice();document.body.classList.remove('typing')}if(p==='chat')requestAnimationFrame(()=>{$('msgs').scrollTop=1e9});document.querySelectorAll('.page').forEach(e=>e.classList.toggle('on',e.id===p));$('home').style.display=p==='home'?'block':'none';document.querySelectorAll('#dock button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));if(p==='home')summon();else $('homevid')?.pause()}
+ function summon(){const h=$('heart');h.style.display='block';setTimeout(()=>h.style.display='none',3500)}
+ function act(a){const m={feed:['full',8,'好吃，老板投喂的都好吃'],water:['water',10,'咕嘟咕嘟，谢谢老板'],walk:['energy',-5,'一起散步，风很舒服'],rest:['energy',15,'休息一下，晚安前叫我'],pat:['energy',3,'嘿嘿，摸头最喜欢了']}[a];state[m[0]]=Math.max(0,Math.min(100,state[m[0]]+m[1]));note(m[2]);summon();save();speak(m[2])}
+ // 360 drag rotate
+@@ -113,10 +115,10 @@
+ 
+ async function testKey(){const version=++testVersion;const el=$('keytest');if(!key()){el.textContent='未填密钥';return}el.textContent='测试连接中（'+chatCfg().label+'）…';
+ try{await qwen([{role:'user',content:'只回复：连接成功'}]);if(version===testVersion)el.textContent='连接成功'}catch(e){if(version===testVersion)el.textContent='连接失败 · '+e.message}}
+-async function qwen(messages,model){if(!key())throw new Error('未填千问密钥，请到设置填写');
++async function qwen(messages,model,signal){if(!key())throw new Error('未填千问密钥，请到设置填写');
+  const vision=messages.some(m=>Array.isArray(m.content)&&m.content.some(x=>x.type==='image_url'));const c=chatCfg(vision);
+- let r;try{r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key()},body:JSON.stringify({model:c.model,messages})})}catch(e){throw Error(e.message||'网络连接失败')}
+- const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error((d.error?.message||d.message||('HTTP '+r.status))+' ['+c.label+'/'+c.model+']');return d.choices[0].message.content}
++ let r;try{r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key()},body:JSON.stringify({model:model||c.model,messages}),signal})}catch(e){if(e.name==='AbortError')throw e;throw Error(redact(e.message)||'网络连接失败')}
++ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(redact((d.error?.message||d.message||('HTTP '+r.status))+' ['+c.label+'/'+c.model+']'));return d.choices[0].message.content}
+ 
+ 
+ 
+@@ -124,7 +126,7 @@
+ 
+ 
+ 
+-function voiceIn(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('当前环境不支持语音识别');return}const r=new SR();r.lang='zh-CN';r.onresult=e=>{$('inp').value=e.results[0][0].transcript;send()};r.onerror=e=>alert('语音识别失败：'+e.error);r.start()}
++function voiceIn(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('当前环境不支持语音识别');return}stopListen();const id=listenEpoch;const r=recognizer=new SR();r.lang='zh-CN';r.onresult=e=>{if(id!==listenEpoch||!$('chat').classList.contains('on')||document.hidden)return;const text=e.results[0][0].transcript;$('inp').value=text;send()};r.onerror=e=>{if(id===listenEpoch&&e.error!=='aborted')alert('语音识别失败：'+e.error)};r.start()}
+ const VOICES=[['Mio 甜美','Chelsie'],['Luna 御姐','Katerina'],['Iris 知性','Maia'],['Yuki 元气','Bella'],['Nova 科技','Elias'],['Aria 舒缓','Seren'],['Atlas 磁性','Andre'],['Orion 理工','Kai'],['Leo 阳光','Ethan'],['Victor 播音','Neil'],['Arthur 英伦','Arthur'],['Nexus 中性','Lenn']];
+ $('voices').innerHTML=VOICES.map((v,i)=>`<button onclick="ttsPreview(${i})">${v[0]}</button>`).join(' ');
+ let sharedAudio=null,audioUnlocked=false;
+@@ -159,7 +161,7 @@
+  const row=document.createElement('div');row.className='card glass';row.textContent=x.trackName+' · '+x.artistName+' ';
+  row.append(button('试听',()=>{lrcLines=[];curSong={t:x.trackName,a:x.artistName};playUrl(x.previewUrl)}));root.append(row)}
+  if(!root.children.length)root.textContent='没找到可试听的歌'}
+-async function playUrl(u){unlockAudio();try{const pl=$('player');pl.src=u.replace(/^http:/,'https:');await pl.play();$('merr').textContent=''}catch(e){$('merr').textContent='播放失败：'+e.message+'。检查静音键/音量，或用上方网易云App内播放。'}}
++async function playUrl(u){unlockAudio();window.webkit?.messageHandlers?.star?.postMessage({action:'audio'});try{const pl=$('player');pl.src=u.replace(/^http:/,'https:');await pl.play();$('merr').textContent=''}catch(e){$('merr').textContent='播放失败：'+e.message+'。检查静音键/音量，或用上方网易云App内播放。'}}
+ async function searchMusic(){try{showMusic(await itunes($('mq').value||'周杰伦'))}catch(e){$('merr').textContent='搜索失败：'+e.message}}
+ async function chartMusic(){try{showMusic(await itunes('华语流行'))}catch(e){$('merr').textContent='搜索失败：'+e.message}}
+ // 24 apps
+@@ -190,7 +192,7 @@
+ const defaultAvatar=person.src;
+ function resetAvatar(){localStorage.removeItem('xingxian_avatar');person.src=$('callbg').src=defaultAvatar;$('homevid').style.display='';applyBgs()}
+ async function uploadAvatar(e){const f=e.target.files[0];if(!f)return;e.target.value='';
+-try{const src=await dataURL(f);localStorage.setItem('xingxian_avatar',src);applyAvatar();applyBgs();alert('形象已更新')}catch{alert('保存失败，请选择更小的图片')}}
++try{if(f.size>12*1024*1024)throw Error('图片过大');const src=await compressImage(f);if(src.length>900000)throw Error('压缩后仍过大');localStorage.setItem('xingxian_avatar',src);applyAvatar();applyBgs();alert('形象已更新')}catch{alert('保存失败，请选择更小的图片')}}
+ function avatarPreview(url){if(!/^https:\/\//.test(url))throw Error('图片地址异常');const image=new Image();image.src=url;image.style.width='100%';
+ $('genout').replaceChildren(image,button('使用在线形象（链接可能过期）',()=>{localStorage.setItem('xingxian_avatar',url);applyAvatar();applyBgs()}))}
+ function applyAvatar(){const a=localStorage.getItem('xingxian_avatar');if(a){person.src=a;$('callbg').src=a;const v=$('homevid');if(v)v.style.display='none'}}
+@@ -216,9 +218,9 @@
+ async function visionLook(){const id=callEpoch;if(!stream||!$('self').videoWidth){alert('先打开视频通话摄像头');return}const v=$('self'),c=document.createElement('canvas');c.width=640;c.height=480;c.getContext('2d').drawImage(v,0,0,640,480);
+  $('calltext').textContent='弥音正在看…';
+  try{const out=await qwen([{role:'user',content:[{type:'text',text:'你是弥音，看看画面里有什么，简短温柔地告诉老板。'},{type:'image_url',image_url:{url:c.toDataURL('image/jpeg',.7)}}]}],'qwen-vl-plus');if(id!==callEpoch)return;$('calltext').textContent=out;speak(out)}catch(e){$('calltext').textContent='视觉失败：'+e.message}}
+-function talkInCall(){unlockAudio();const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('不支持语音识别');return}const id=callEpoch;stopVoice();recognizer?.abort();const r=recognizer=new SR();r.lang='zh-CN';
+- r.onresult=async e=>{if(id!==callEpoch)return;const t=e.results[0][0].transcript;$('calltext').textContent='老板：'+t;try{const out=await qwen([{role:'system',content:'你是弥音，称用户老板，简短温柔。'},{role:'user',content:t}]);if(id!==callEpoch)return;$('calltext').textContent=out;speak(out.replace(/（.*?）/g,''))}catch(err){$('calltext').textContent='失败：'+err.message}};
+- r.onerror=e=>id===callEpoch&&alert('识别失败：'+e.error);r.start()}
++function talkInCall(){unlockAudio();const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('不支持语音识别');return}const id=callEpoch;stopVoice();stopListen();const listen=listenEpoch;const r=recognizer=new SR();r.lang='zh-CN';
++ r.onresult=async e=>{if(id!==callEpoch||listen!==listenEpoch||!$('call').classList.contains('on'))return;const t=e.results[0][0].transcript;$('calltext').textContent='老板：'+t;try{const out=await qwen([{role:'system',content:'你是弥音，称用户老板，简短温柔。'},{role:'user',content:t}]);if(id!==callEpoch||listen!==listenEpoch)return;$('calltext').textContent=out;speak(out.replace(/（.*?）/g,''))}catch(err){if(id===callEpoch)$('calltext').textContent='失败：'+redact(err.message)}};
++ r.onerror=e=>id===callEpoch&&listen===listenEpoch&&e.error!=='aborted'&&alert('识别失败：'+e.error);r.start()}
+ 
+ $('p_gentle').value=persona.gentle;$('p_lively').value=persona.lively;$('p_tsundere').value=persona.tsundere;
+ renderStats();renderMsgs();keyState();applyAvatar();summon();
+@@ -298,8 +300,8 @@
+ 
+ 
+ function renderFlow(){const l=readLocal('xx_flow',[]);$('flowlist').replaceChildren(...l.map((x,i)=>{const r=document.createElement('div');r.className='card glass';r.textContent=x;r.append(button('转为草稿',()=>starDraft(x)),button('完成',()=>delFlow(i)));return r}))}
+-function addFlow(){const l=JSON.parse(localStorage.getItem('xx_flow')||'[]');l.push($('flowin').value);localStorage.setItem('xx_flow',JSON.stringify(l));renderFlow()}
+-function delFlow(i){const l=JSON.parse(localStorage.getItem('xx_flow')||'[]');l.splice(i,1);localStorage.setItem('xx_flow',JSON.stringify(l));renderFlow()}
++function addFlow(){const l=readLocal('xx_flow',[]);if(!Array.isArray(l))return;l.push($('flowin').value);writeLocal('xx_flow',l);renderFlow()}
++function delFlow(i){const l=readLocal('xx_flow',[]);if(!Array.isArray(l))return;l.splice(i,1);writeLocal('xx_flow',l);renderFlow()}
+ function guessGame(){const n=1+Math.floor(Math.random()*100);let g;while((g=prompt('猜1-100'))!==null){g=+g;if(g===n){$('gameout').textContent='🎉 猜中了 '+n;return}$('gameout').textContent=g<n?'小了':'大了'}}
+ async function qwenSearch(){const q=$('sq').value;if(!q)return;$('sout').textContent='千问联网搜索中…';
+  try{if(!key())throw new Error('先填千问密钥');const c=chatCfg(false);
+@@ -330,8 +332,8 @@
+ }
+ if(window.embeddedStar)document.body.classList.add('embedded');
+ window.starVisibility=visible=>{
+- if(!visible){stopMemo();if($('call').classList.contains('on'))endCall();stopVoice();$('homevid').pause()}
+- else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('homevid').play().catch(()=>{});
++ if(!visible){leaveCompanion()}
++ else{initKey().then(()=>{keyState();renderMsgs()});if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&$('home').style.display!=='none')$('homevid').play().catch(()=>{})}
+ };
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('homevid').autoplay=false;$('homevid').pause()}
+ 
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/Companion/v7.js b/app/Companion/v7.js
+--- a/app/Companion/v7.js	2026-12-29 09:28:36
++++ b/app/Companion/v7.js	2026-12-29 09:50:51
+@@ -37,8 +37,18 @@
+   const el=document.createElement('span');el.textContent=String(x);return el.innerHTML;
+ }
+ function readLocal(k,fallback){
+-  try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}
++  try{
++    const raw=localStorage.getItem(k);
++    if(raw==null||raw==='')return fallback;
++    return JSON.parse(raw)??fallback;
++  }catch{
++    try{localStorage.removeItem(k)}catch{}
++    return fallback;
++  }
+ }
++function redact(text){
++  return String(text||'').replace(/sk-[A-Za-z0-9._-]{8,}/g,'sk-***');
++}
+ function writeLocal(k,v){
+   try {localStorage.setItem(k,JSON.stringify(v));return true}
+   catch{alert('未能保存，请检查本机剩余空间。');return false}
+@@ -50,7 +60,7 @@
+ let messages=readLocal(messagesKey,[]);
+ if(!Array.isArray(messages))messages=[];
+ messages=messages.filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string').slice(-50);
+-let busy=false, retryText='', autoVoice=localStorage.getItem('xx_speak')!=='off';
++let busy=false, retryText='', pendingUser=false, chatAbort=null, autoVoice=localStorage.getItem('xx_speak')!=='off';
+ const selectedVoice=()=>Number(localStorage.getItem('xx_voice')||0);
+ function renderMsgs(){
+   const box=$('msgs');
+@@ -88,32 +98,72 @@
+   renderMsgs();
+ }
+ function notice(text,retry=false){
+-  const bar=$('chatstatus');bar.textContent=text;
++  const bar=$('chatstatus');bar.textContent=redact(text);
+   if(retry)bar.append(button('重试',()=>send(true)));
+ }
+ function lockChat(on){
+   busy=on;
+-  document.querySelectorAll('#chat .row button').forEach(b=>b.disabled=on);
++  document.querySelectorAll('#chat .row button').forEach(b=>{if(b.id!=='stopChat')b.disabled=on});
+   $('send').textContent=on?'处理中…':'发送';
++  const stop=$('stopChat');if(stop)stop.hidden=!on;
+ }
++function historyForModel(){
++  const rows=messages.filter(m=>!m.failed).slice(-12).map(({role,content})=>({role,content}));
++  return rows;
++}
++function dropFailedUser(){
++  if(pendingUser&&messages.length&&messages.at(-1).role==='user'){
++    messages.pop();
++    writeLocal(messagesKey,messages.map(({role,content})=>({role,content})));
++    renderMsgs();
++  }
++  pendingUser=false;
++}
++function stopChat(){
++  chatAbort?.abort();
++  chatAbort=null;
++  stopListen();
++  if(busy){
++    dropFailedUser();
++    if(retryText){$('inp').value=retryText;localStorage.setItem('xx_draft',retryText)}
++    notice('已停止生成，草稿已恢复。');
++    lockChat(false);
++  }
++}
+ async function send(retry=false){
+   if(busy)return;
+   const text=retry?retryText:$('inp').value.trim();
+   if(!text)return;
+   if(!key()){notice('请先到设置填写千问密钥，输入内容已保留。');return}
+   if(!retry){
++    if(retryText&&retryText!==text)dropFailedUser();
+     pushMsg('user',text);
++    pendingUser=true;
+     $('inp').value='';localStorage.removeItem('xx_draft');
++  }else if(!pendingUser){
++    pushMsg('user',text);
++    pendingUser=true;
+   }
+   lockChat(true);notice('弥音正在回复…');
++  const ac=new AbortController();
++  chatAbort=ac;
+   try{
+     const system='你是弥音，成年仿生猫女，称用户老板。温柔'+persona.gentle+' 活泼'+persona.lively+' 傲娇'+persona.tsundere+'。回复带（微表情＋肢体动作），简短。';
+-    const out=await qwen([{role:'system',content:system},...messages.slice(-12).map(({role,content})=>({role,content}))]);
++    const history=historyForModel();
++    const out=await qwen([{role:'system',content:system},...history],undefined,ac.signal);
++    if(ac.signal.aborted)throw Object.assign(Error('已取消'),{name:'AbortError'});
+     if(typeof out!=='string'||!out.trim())throw Error('服务返回空消息');
+-    pushMsg('assistant',out);retryText='';notice('');
++    pendingUser=false;pushMsg('assistant',out);retryText='';notice('');
+     if(autoVoice)speak(out);
+-  }catch(e){retryText=text;notice('发送失败 · '+e.message,true)}
+-  finally{lockChat(false)}
++  }catch(e){
++    if(e.name==='AbortError'||ac.signal.aborted){dropFailedUser();retryText=text;$('inp').value=text;localStorage.setItem('xx_draft',text);notice('已停止生成，草稿已恢复。')}
++    else{
++      dropFailedUser();
++      retryText=text;$('inp').value=text;localStorage.setItem('xx_draft',text);
++      notice('发送失败 · '+redact(e.message)+'。失败内容没有写入后续对话。',true);
++    }
++  }
++  finally{if(chatAbort===ac)chatAbort=null;lockChat(false)}
+ }
+ async function attachment(run){
+   if(busy)return;
+@@ -224,15 +274,33 @@
+     reader.readAsDataURL(file);
+   });
+ }
++async function compressImage(file){
++  const bitmap=await createImageBitmap(file);
++  const scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
++  const canvas=document.createElement('canvas');
++  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
++  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
++  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
++  bitmap.close();
++  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.72));
++  canvas.width=canvas.height=0;
++  if(!blob)throw Error('图片压缩失败');
++  if(blob.size>1.5*1024*1024)throw Error('压缩后仍超过 1.5 MB，请换一张更小的图');
++  return dataURL(blob);
++}
+ async function chatUploadImg(e){
+   const f=e.target.files[0];e.target.value='';
+   if(!f)return;
+-  if(f.size>6*1024*1024||!/^image\/(jpeg|png|webp)$/.test(f.type))throw Error('请选择 6 MB 内的 JPEG、PNG 或 WebP 图片');
++  if(f.size>12*1024*1024||!/^image\/(jpeg|png|webp)$/.test(f.type))throw Error('请选择 12 MB 内的 JPEG、PNG 或 WebP 图片');
+   if(!confirm('将这张图片发送给千问进行识别？'))return;
+-  const src=await dataURL(f);
++  const src=await compressImage(f);
+   pushMsg('user','已发送一张图片',src);
+-  const out=await qwen([{role:'user',content:[{type:'text',text:'请简短描述图片内容。'},{type:'image_url',image_url:{url:src}}]}]);
+-  pushMsg('assistant',out);if(autoVoice)speak(out);
++  try{
++    const out=await qwen([{role:'user',content:[{type:'text',text:'请简短描述图片内容。'},{type:'image_url',image_url:{url:src}}]}]);
++    pushMsg('assistant',out);if(autoVoice)speak(out);
++  }finally{
++    const last=messages.at(-2);if(last)last.img='';
++  }
+ }
+ async function chatUploadFile(e){
+   const f=e.target.files[0];e.target.value='';if(!f)return;
+@@ -242,16 +310,24 @@
+   pushMsg('user','文件摘要 · '+f.name);
+   pushMsg('assistant',await qwen([{role:'user',content:'总结以下文件，只提取要点：\n'+text}]));
+ }
+-let voiceEpoch=0,callEpoch=0,recognizer=null;
++let voiceEpoch=0,callEpoch=0,recognizer=null,listenEpoch=0,memoEpoch=0;
+ function stopVoice(){
+   voiceEpoch++;window.speechSynthesis?.cancel();sharedAudio?.pause();
+ }
++function stopListen(){
++  listenEpoch++;
++  try{recognizer?.abort()}catch{}
++  recognizer=null;
++}
++function chatVisible(){
++  return !$('chat')||$('chat').classList.contains('on')||!window.embeddedStar&&document.visibilityState!=='hidden';
++}
+ async function camera(){
+   const id=++callEpoch;
+   stream?.getTracks().forEach(track=>track.stop());stream=null;
+   try{
+     const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+-    if(id!==callEpoch){media.getTracks().forEach(track=>track.stop());return}
++    if(id!==callEpoch||!$('call').classList.contains('on')||document.hidden){media.getTracks().forEach(track=>track.stop());return}
+     stream=media;$('self').srcObject=media;
+     $('calltext').textContent='仅本机预览，点「让弥音看看」发送一帧给千问。';
+   }catch(e){if(id===callEpoch)$('calltext').textContent='无法打开摄像头 · '+e.message}
+@@ -268,23 +344,27 @@
+ }
+ function flipCam(){facing=facing==='user'?'environment':'user';camera()}
+ function endCall(){
+-  callEpoch++;stopVoice();recognizer?.abort();recognizer=null;
++  callEpoch++;stopVoice();stopListen();
+   stream?.getTracks().forEach(t=>t.stop());stream=null;
+-  $('self').srcObject=null;$('call').classList.remove('on');
++  if($('self'))$('self').srcObject=null;
++  $('call')?.classList.remove('on');
+ }
+ let recording=null,memoURL='';
+ function stopMemo(){
++  memoEpoch++;
+   if(recording?.state==='recording')recording.stop();
+   recording?.stream.getTracks().forEach(track=>track.stop());
++  recording=null;
+ }
+ async function recordMemo(){
+   if(recording){stopMemo();return}
+   const box=$('memo');let st;
+-  if(box.dataset.pending)return;
++  if(!box||box.dataset.pending)return;
++  const id=++memoEpoch;
+   box.dataset.pending='1';
+   try{
+     st=await navigator.mediaDevices.getUserMedia({audio:true});
+-    if(!box.isConnected||!$('func').classList.contains('on')){st.getTracks().forEach(t=>t.stop());return}
++    if(id!==memoEpoch||!box.isConnected||!$('func').classList.contains('on')||document.hidden){st.getTracks().forEach(t=>t.stop());return}
+     const chunks=[],rec=new MediaRecorder(st);
+     rec.ondataavailable=e=>chunks.push(e.data);
+     rec.onstop=()=>{
+@@ -295,11 +375,22 @@
+       const player=new Audio(memoURL);player.controls=true;box.replaceChildren(player,'临时录音，切换工具后清除。');
+     };
+     rec.start();recording=rec;box.textContent='录音中，再点停止…';
+-  }catch(e){st?.getTracks().forEach(t=>t.stop());box.textContent='录音失败 · '+e.message}
++  }catch(e){st?.getTracks().forEach(t=>t.stop());if(id===memoEpoch)box.textContent='录音失败 · '+e.message}
+   finally{delete box.dataset.pending}
+ }
++function leaveCompanion(){
++  stopChat();stopListen();stopMemo();stopVoice();
++  if($('call')?.classList.contains('on'))endCall();
++  document.querySelectorAll('video,audio').forEach(el=>{try{el.pause()}catch{}});
++}
++window.starLeave=leaveCompanion;
++window.starVisibility=visible=>{
++  if(!visible)leaveCompanion();
++  else initKey().then(()=>{keyState();renderMsgs()});
++};
++window.starKeyChanged=()=>initKey().then(()=>{keyState();renderMsgs()});
+ document.addEventListener('visibilitychange',()=>{
+-  if(document.hidden){stopMemo();if($('call').classList.contains('on'))endCall()}
++  if(document.hidden)leaveCompanion();
+ });
+ let cityVersion=0;
+ function currentCity(){return readLocal('xx_city',CITIES[0])}
+@@ -358,7 +449,7 @@
+   const bridge=window.webkit?.messageHandlers?.star;
+   if(!bridge)return alert('此功能需要在星弦原生应用内打开。');
+   if(busy&&!confirm('离开后，本轮未完成的弥音回复将不会显示。继续离开？'))return;
+-  stopVoice();stopMemo();$('player').pause();
++  leaveCompanion();
+   bridge.postMessage({action,text});
+ }
+ function starDraft(text){
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/DshIOSApp.swift b/app/DshIOS/DshIOSApp.swift
+--- a/app/DshIOS/DshIOSApp.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/DshIOSApp.swift	2026-12-29 09:52:15
+@@ -369,7 +369,7 @@
+         let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+         let build = info?["CFBundleVersion"] as? String ?? "—"
+         var lines = [
+-            "Fish Pocket \(version) (\(build))",
++            "星弦 Pro \(version) (\(build))",
+             "\(deviceModel()) · iOS \(UIDevice.current.systemVersion)",
+             headline,
+         ]
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Models/SettingsMirror.swift b/app/DshIOS/Models/SettingsMirror.swift
+--- a/app/DshIOS/Models/SettingsMirror.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Models/SettingsMirror.swift	2026-12-29 09:51:25
+@@ -345,13 +345,17 @@
+         switch engine.code {
+         case "settings/conflict": return String(localized: "设置已在别处被修改，已重新读取，请在当前值上再试一次。")
+         case "gateway/cancelled": return String(localized: "请求已取消或连接已断开，请重试。")
+-        default: return engine.message
++        default: return redactSecret(engine.message)
+         }
+     }
+     if let url = error as? URLError {
+         return url.code == .timedOut ? String(localized: "请求超时，请重试。") : String(localized: "与引擎的连接出错：\(url.localizedDescription)")
+     }
+-    return error.localizedDescription
++    return redactSecret(error.localizedDescription)
++}
++
++func redactSecret(_ text: String) -> String {
++    text.replacingOccurrences(of: #"sk-[A-Za-z0-9._-]{8,}"#, with: "sk-***", options: .regularExpression)
+ }
+ 
+ /// Whether an engine failure was a revision conflict (`settings/conflict`).
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/ShortcutIntents.swift b/app/DshIOS/ShortcutIntents.swift
+--- a/app/DshIOS/ShortcutIntents.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/ShortcutIntents.swift	2026-12-29 09:52:15
+@@ -30,7 +30,7 @@
+ /// Opens the page with the balance: Fish Pocket's credits, or the DeepSeek account's wallets.
+ struct ShowBalanceIntent: AppIntent {
+     static var title: LocalizedStringResource = "查看余额"
+-    static var description = IntentDescription("打开 Fish Pocket 的余额页面。")
++    static var description = IntentDescription("打开星弦 Pro 的余额页面。")
+     static var openAppWhenRun = true
+ 
+     init() {}
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/BotRoomDetail.swift b/app/DshIOS/Views/BotRoomDetail.swift
+--- a/app/DshIOS/Views/BotRoomDetail.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/BotRoomDetail.swift	2026-12-29 09:52:11
+@@ -192,6 +192,22 @@
+                  : room.mode == "admin" ? "你发的消息先交给群主，群主再 @ 需要的成员。@ 某个 Bot 时直接交给它。" : "你发的每条消息，群主先回，其他 Bot 再轮流回复。")
+         }
+         .groupedRow()
++        Section {
++            Picker("回复轮数上限", selection: Binding(get: {
++                UserDefaults.standard.integer(forKey: "xx.roomRounds." + room.id)
++            }, set: { value in
++                UserDefaults.standard.set(value, forKey: "xx.roomRounds." + room.id)
++            })) {
++                Text("不限制").tag(0)
++                Text("2 轮").tag(2)
++                Text("4 轮").tag(4)
++                Text("8 轮").tag(8)
++            }
++            .pickerValueTint()
++        } footer: {
++            Text("达到上限后，这个群会停在当前回复，需要你再发一句才会继续。上限只记在这台手机上。")
++        }
++        .groupedRow()
+     }
+ 
+     @ViewBuilder
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/BotRoomView.swift b/app/DshIOS/Views/BotRoomView.swift
+--- a/app/DshIOS/Views/BotRoomView.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/BotRoomView.swift	2026-12-29 09:52:34
+@@ -261,6 +261,12 @@
+                 }
+             }
+         }
++        .onChange(of: team.rounds.count) { _, count in
++            let limit = UserDefaults.standard.integer(forKey: "xx.roomRounds." + room.id)
++            guard limit > 0, count >= limit else { return }
++            Task { await session?.cancel() }
++            app.showToast("已达到这个群的回复轮数上限。")
++        }
+     }
+ }
+ 
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/ExploreTabView.swift b/app/DshIOS/Views/ExploreTabView.swift
+--- a/app/DshIOS/Views/ExploreTabView.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/ExploreTabView.swift	2026-12-29 09:52:14
+@@ -79,7 +79,7 @@
+                         label(Text("DeepSeek 官方网页"), .web, Text("插件自带的界面在这里打开")) { leavesArrow }
+                     }
+                     .foregroundStyle(Palette.ink)
+-                    row(.share, Text("分享 Fish Pocket"), .share, "海报、二维码或链接")
++                    row(.share, Text("分享星弦 Pro"), .share, "海报、二维码或链接")
+                     // The mainland edition, always: the edition for outside mainland China.
+                     if GlobalEditionOffer.listed, let page = AppStoreApp.globalPage {
+                         Link(destination: page) {
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/MainView.swift b/app/DshIOS/Views/MainView.swift
+--- a/app/DshIOS/Views/MainView.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/MainView.swift	2026-12-29 09:51:39
+@@ -40,6 +40,8 @@
+     @State private var starPage: StarPage?
+     @State private var starExit = StarExit.back
+     @State private var sheet: Sheet?
++    @State private var pendingDraft: String?
++    @State private var draftWorkspaceId = ""
+ 
+     private func returnFromStar() {
+         defer { starExit = .back }
+@@ -47,6 +49,7 @@
+         case .back: break
+         case .team: openBots([])
+         case .callStarted: mediaPlayer.interruptForVoice()
++        case .audio: mediaPlayer.interruptForVoice()
+         case .space(let page): starPage = page
+         case .models: sheet = .modelSettings
+         case .mini: openMiniApps()
+@@ -55,11 +58,8 @@
+         case .remote: sheet = .remote
+         case .schedules: sheet = .schedules
+         case .draft(let text):
+-            guard let workspace, !isTeamWorkspace(workspace) else {
+-                app.showToast("请先在会话页建立工作区，再转入草稿。原文保留在陪伴空间。")
+-                return
+-            }
+-            newConversation(in: workspace, draft: text, focus: true)
++            pendingDraft = text
++            draftWorkspaceId = workspace.flatMap { isTeamWorkspace($0) ? nil : $0.id } ?? app.workspaces.first { !isTeamWorkspace($0) }?.id ?? ""
+         }
+     }
+     @State private var webOpen = false
+@@ -78,7 +78,7 @@
+     @State private var tabDrawer = TabDrawer()
+     @State private var tab = HomeTab.companion
+     @StateObject private var mediaPlayer = StarPlayer()
+-    @State private var lastAgentWasSession = false
++    @AppStorage("xx.lastAgentWasSession") private var lastAgentWasSession = false
+     @State private var pin = MiniAppPin.shared
+     /// 活动's tab shows level bars while music Fish Pocket put on plays (`activitySymbol`).
+     @State private var nowPlaying = NowPlaying.shared
+@@ -304,7 +304,7 @@
+                 starPage = nil
+             }.ignoresSafeArea()
+                 .overlay(alignment: .topLeading) {
+-                    Button { starPage = nil } label: {
++                    Button { XXPages.leaveAll(); starPage = nil } label: {
+                         Label("返回", systemImage: "chevron.left").font(.subheadline.weight(.semibold))
+                             .padding(.horizontal, 14).frame(height: 44)
+                             .foregroundStyle(.white).background(.black.opacity(0.55), in: Capsule())
+@@ -318,6 +318,42 @@
+             MiniAppPresenter.model = app
+         }
+         .onChange(of: tabDrawerOn) { _, on in if !on { drawerOpen = false } }
++        .sheet(isPresented: Binding(get: { pendingDraft != nil }, set: { if !$0 { pendingDraft = nil } })) {
++            NavigationStack {
++                Form {
++                    Section("草稿") {
++                        Text(pendingDraft ?? "").lineLimit(8)
++                    }
++                    Section("工作区") {
++                        Picker("转入", selection: $draftWorkspaceId) {
++                            ForEach(app.workspaces.filter { !isTeamWorkspace($0) }) { item in
++                                Text(item.displayTitle).tag(item.id)
++                            }
++                        }
++                    }
++                }
++                .navigationTitle("转为智能体草稿")
++                .navigationBarTitleDisplayMode(.inline)
++                .toolbar {
++                    ToolbarItem(placement: .cancellationAction) {
++                        Button("取消") { pendingDraft = nil }
++                    }
++                    ToolbarItem(placement: .confirmationAction) {
++                        Button("确认转入") {
++                            let text = pendingDraft ?? ""
++                            pendingDraft = nil
++                            guard let target = app.workspaces.first(where: { $0.id == draftWorkspaceId }), !text.isEmpty else {
++                                app.showToast("请先选择工作区。原文保留在陪伴空间。")
++                                return
++                            }
++                            tab = .sessions
++                            newConversation(in: target, draft: text, focus: true)
++                        }
++                    }
++                }
++            }
++            .presentationDetents([.medium, .large])
++        }
+     }
+ 
+     /// The width's own layout, with the way into the plugin store.
+@@ -1198,7 +1234,7 @@
+                 returnFromStar()
+             }
+             .tabItem { Label("陪伴", systemImage: "heart") }.tag(HomeTab.companion)
+-            agentSpace.tabItem { Label("智能体", systemImage: "bubble.left.and.bubble.right") }
++            agentSpace.tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
+                 .tag(HomeTab.bot).badge(badges.botPending + badges.waiting)
+             NavigationStack { StarMedia(player: mediaPlayer) }
+                 .tabItem { Label("影音",systemImage:"headphones") }.tag(HomeTab.media)
+@@ -1206,8 +1242,11 @@
+             StarProfile(player:mediaPlayer)
+                 .tabItem { Label("我的",systemImage:"person.crop.circle") }.tag(HomeTab.profile)
+         }
+-        .safeAreaInset(edge: .top, spacing: 0) {
++        .safeAreaInset(edge: .bottom, spacing: 0) {
+             if tab != .media { StarMiniPlayer(player:mediaPlayer) { tab = .media } }
++        }
++        .onReceive(NotificationCenter.default.publisher(for: .xxWebAudio)) { _ in
++            mediaPlayer.interruptForVoice()
+         }
+         .environment(\.duoPages, ThisDevice.isDuo ? duoPages : nil)
+         .onChange(of: starPage?.rawValue) { _, page in
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/ModelProvidersView.swift b/app/DshIOS/Views/ModelProvidersView.swift
+--- a/app/DshIOS/Views/ModelProvidersView.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/ModelProvidersView.swift	2026-12-29 09:52:10
+@@ -1347,8 +1347,17 @@
+                 } label: {
+                     HStack(spacing: 8) {
+                         if fetching { ProgressView().controlSize(.small) }
+-                        Text(fetching ? "正在获取…" : "获取可用模型").foregroundStyle(Palette.ink)
++                        Text(fetching ? "正在获取…" : "刷新模型列表").foregroundStyle(Palette.ink)
+                     }
++                }
++                .disabled(disabled || fetching || !probe.askable || probe.blocked != nil)
++                Button {
++                    Task {
++                        await fetch(probe)
++                        if failure == nil { failure = candidates?.isEmpty == false ? nil : failure }
++                    }
++                } label: {
++                    Text("测试连接").foregroundStyle(Palette.ink)
+                 }
+                 .disabled(disabled || fetching || !probe.askable || probe.blocked != nil)
+                 if !probe.askable {
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/OnboardingViews.swift b/app/DshIOS/Views/OnboardingViews.swift
+--- a/app/DshIOS/Views/OnboardingViews.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/OnboardingViews.swift	2026-12-29 09:51:24
+@@ -28,8 +28,8 @@
+     var body: some View {
+         VStack(alignment: .leading, spacing: 16) {
+             VStack(alignment: .leading, spacing: 6) {
+-                Text("添加 DeepSeek API Key 开始使用").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+-                Text("配置 DeepSeek 官方模型，即可开始使用。").font(.subheadline).foregroundStyle(Palette.secondary)
++                Text("欢迎使用星弦 Pro").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
++                Text("可以先逛陪伴、影音和星阵。需要智能体时，再添加自己的 API Key。密钥只保存在本机。星弦基于 Fish Pocket 开发。").font(.subheadline).foregroundStyle(Palette.secondary)
+             }
+             VStack(alignment: .leading, spacing: 8) {
+                 HStack(spacing: 8) {
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/SettingsView.swift b/app/DshIOS/Views/SettingsView.swift
+--- a/app/DshIOS/Views/SettingsView.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/SettingsView.swift	2026-12-29 09:52:14
+@@ -605,7 +605,7 @@
+         HStack(spacing: 12) {
+             AppIconMark(size: 40)
+             VStack(alignment: .leading, spacing: 2) {
+-                Text("分享 Fish Pocket")
++                Text("分享星弦 Pro")
+                 Text("海报、二维码或链接").font(.footnote).foregroundStyle(.secondary)
+             }
+             Spacer(minLength: 0)
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/ShareAppPage.swift b/app/DshIOS/Views/ShareAppPage.swift
+--- a/app/DshIOS/Views/ShareAppPage.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/ShareAppPage.swift	2026-12-29 09:52:15
+@@ -42,7 +42,7 @@
+                 .padding(.bottom, 16)
+         }
+         .background(Palette.grouped)
+-        .navigationTitle("分享 Fish Pocket")
++        .navigationTitle("分享星弦 Pro")
+         .navigationBarTitleDisplayMode(.inline)
+         // Whoever came this far needs no card asking them to.
+         .onAppear { SupportPrompt.settle() }
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/ShortcutsGuidePage.swift b/app/DshIOS/Views/ShortcutsGuidePage.swift
+--- a/app/DshIOS/Views/ShortcutsGuidePage.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/ShortcutsGuidePage.swift	2026-12-29 09:52:16
+@@ -22,7 +22,7 @@
+                         .padding(.horizontal, 4)
+                     steps
+                 }
+-                Text("Siri 也能直接用，比如说「用 Fish Pocket 打开大肥鱼」。Bot 或 Mini App 改了名字，过一会儿 Siri 就认得新名字。")
++                Text("Siri 也能直接用，比如说「用星弦 Pro 打开大肥鱼」。Bot 或 Mini App 改了名字，过一会儿 Siri 就认得新名字。")
+                     .font(.footnote)
+                     .foregroundStyle(Palette.secondary)
+                     .frame(maxWidth: .infinity, alignment: .leading)
+@@ -49,7 +49,7 @@
+                 Text("一步打开常用的地方")
+                     .font(.title3.weight(.bold))
+                     .foregroundStyle(Palette.ink)
+-                Text("在「快捷指令」里用 Fish Pocket 的操作，或者设成自动化，到点、到地方就打开某个 Bot 或 Mini App。")
++                Text("在「快捷指令」里用星弦 Pro 的操作，或者设成自动化，到点、到地方就打开某个 Bot 或 Mini App。")
+                     .font(.subheadline)
+                     .foregroundStyle(Palette.secondary)
+                     .multilineTextAlignment(.center)
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/StarCompanion.swift b/app/DshIOS/Views/StarCompanion.swift
+--- a/app/DshIOS/Views/StarCompanion.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/StarCompanion.swift	2026-12-29 09:53:20
+@@ -63,6 +63,9 @@
+                 default: return (nil, "未知操作")
+                 }
+                 let key = try XXVault.read()
++                if d["action"] as? String == "save" || d["action"] as? String == "clear" {
++                    NotificationCenter.default.post(name: .xxKeyChanged, object: nil)
++                }
+                 return (key.isEmpty ? "" : key.hasPrefix("sk-sp-") ? "sk-sp-" : key.hasPrefix("sk-ws-") ? "sk-ws-" : "sk-", nil)
+             } catch { return (nil, "无法访问钥匙串，请检查签名并解锁后重试") }
+         }
+@@ -97,6 +100,22 @@
+ 
+ @MainActor final class XXPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
+     var wasVisible = true
++    private var keyObserver: NSObjectProtocol?
++    private var audioObserver: NSObjectProtocol?
++    func observe(_ web: WKWebView) {
++        keyObserver = NotificationCenter.default.addObserver(forName: .xxKeyChanged, object: nil, queue: .main) { [weak web] _ in
++            web?.evaluateJavaScript("window.starKeyChanged?.()", completionHandler: nil)
++        }
++        audioObserver = NotificationCenter.default.addObserver(forName: .xxNativeAudio, object: nil, queue: .main) { [weak web] _ in
++            web?.evaluateJavaScript("document.querySelectorAll('audio').forEach(el=>{try{el.pause()}catch(e){}})", completionHandler: nil)
++        }
++    }
++    func stopObserving() {
++        if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
++        if let audioObserver { NotificationCenter.default.removeObserver(audioObserver) }
++        keyObserver = nil
++        audioObserver = nil
++    }
+     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+         if let url = action.request.url, url.isFileURL, url.lastPathComponent == "mio-full.html" {
+@@ -114,7 +133,7 @@
+         guard var root = web.window?.rootViewController else { done(nil); return }
+         while let next = root.presentedViewController { root = next }
+         guard !(root is UIAlertController), !root.isBeingDismissed else { done(nil); return }
+-        let box = UIAlertController(title: "星弦", message: text, preferredStyle: .alert)
++        let box = UIAlertController(title: "星弦 Pro", message: text, preferredStyle: .alert)
+         if let input { box.addTextField { $0.text = input } }
+         if cancel { box.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in done(nil) }) }
+         box.addAction(UIAlertAction(title: "确定", style: .default) { [weak box] _ in
+@@ -137,15 +156,44 @@
+     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+ }
+ 
++extension Notification.Name {
++    static let xxKeyChanged = Notification.Name("xxKeyChanged")
++    static let xxWebAudio = Notification.Name("xxWebAudio")
++    static let xxNativeAudio = Notification.Name("xxNativeAudio")
++}
++
++enum XXPages {
++    static let views = NSHashTable<WKWebView>.weakObjects()
++    static func leaveAll() {
++        for web in views.allObjects {
++            web.evaluateJavaScript("window.starLeave?.()", completionHandler: nil)
++            web.pauseAllMediaPlayback(completionHandler: nil)
++        }
++    }
++    static func refreshKeys() {
++        for web in views.allObjects {
++            web.evaluateJavaScript("window.starKeyChanged?.()", completionHandler: nil)
++        }
++    }
++    static func pauseWebAudio() {
++        for web in views.allObjects {
++            web.evaluateJavaScript("document.querySelectorAll('audio,video').forEach(el=>{try{el.pause()}catch(e){}})", completionHandler: nil)
++        }
++    }
++}
++
+ struct XXWebView: UIViewRepresentable {
+     let start: StarPage
+     var embedded = false
+     var visible = true
+     let finish: (StarExit) -> Void
+     static func dismantleUIView(_ web: WKWebView, coordinator: XXPageDelegate) {
++        web.evaluateJavaScript("window.starLeave?.()", completionHandler: nil)
+         web.stopLoading()
+         web.pauseAllMediaPlayback(completionHandler: nil)
+         web.configuration.userContentController.removeAllScriptMessageHandlers()
++        XXPages.views.remove(web)
++        coordinator.stopObserving()
+     }
+     func makeCoordinator() -> XXPageDelegate { XXPageDelegate() }
+     func makeUIView(context: Context) -> WKWebView {
+@@ -168,6 +216,8 @@
+         if let url = Bundle.main.url(forResource: "mio-full", withExtension: "html") {
+             web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+         }
++        XXPages.views.add(web)
++        context.coordinator.observe(web)
+         return web
+     }
+     func updateUIView(_ uiView: WKWebView, context: Context) {
+@@ -193,7 +243,8 @@
+         let container = UIView(frame: win.bounds)
+         container.backgroundColor = .black
+         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+-        let bar = UIView(frame: CGRect(x: 0, y: 44, width: win.bounds.width, height: 48))
++        let top = win.safeAreaInsets.top
++        let bar = UIView(frame: CGRect(x: 0, y: top, width: win.bounds.width, height: 48))
+         bar.backgroundColor = UIColor(white: 0.1, alpha: 0.95)
+         bar.autoresizingMask = [.flexibleWidth]
+         let title = UILabel(frame: CGRect(x: 16, y: 12, width: 200, height: 24))
+@@ -215,7 +266,8 @@
+         config.allowsInlineMediaPlayback = true
+         config.mediaTypesRequiringUserActionForPlayback = []
+         config.websiteDataStore = .default()
+-        let web = WKWebView(frame: CGRect(x: 0, y: 92, width: win.bounds.width, height: win.bounds.height - 92), configuration: config)
++        let webTop = top + 48
++        let web = WKWebView(frame: CGRect(x: 0, y: webTop, width: win.bounds.width, height: win.bounds.height - webTop), configuration: config)
+         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+         web.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+         if let url = URL(string: "https://music.163.com/") { web.load(URLRequest(url: url)) }
+@@ -238,7 +290,7 @@
+     var id: String { rawValue }
+ }
+ enum StarExit {
+-    case back, team, models, callStarted, space(StarPage), draft(String), mini, remote, connectors, schedules, plugins
++    case back, team, models, callStarted, audio, space(StarPage), draft(String), mini, remote, connectors, schedules, plugins
+ }
+ private struct StarOpenKey: EnvironmentKey {
+     static let defaultValue: (StarPage) -> Void = { _ in }
+@@ -268,6 +320,9 @@
+         case "back": exit = .back
+         case "team": exit = .team
+         case "callStarted" where persistent: exit = .callStarted
++        case "audio":
++            NotificationCenter.default.post(name: .xxWebAudio, object: nil)
++            return
+         case "chat" where persistent: exit = .space(.chat)
+         case "func" where persistent: exit = .space(.funcPage)
+         case "models": exit = .models
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/StarLibrary.swift b/app/DshIOS/Views/StarLibrary.swift
+--- a/app/DshIOS/Views/StarLibrary.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/StarLibrary.swift	2026-12-29 09:51:30
+@@ -22,6 +22,7 @@
+     var liked = false
+     var lastPlay: Date?
+     var progress: Float = 0
++    var local: Bool { url.isFileURL }
+ 
+     // A pasted HLS manifest contains segments, not independent stations.
+     static func parse(_ text: String, name: String, kind: StarKind) throws -> [StarSource] {
+@@ -49,6 +50,10 @@
+         guard !entries.isEmpty else { throw Issue.address }
+         return entries
+     }
++    static func localFile(name: String, kind: StarKind, url: URL) -> StarSource {
++        StarSource(name: String(name.prefix(100)), kind: kind, url: url)
++    }
++
+     enum Issue: LocalizedError {
+         case address, hls, size, duplicate
+         var errorDescription: String? {
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/DshIOS/Views/StarMedia.swift b/app/DshIOS/Views/StarMedia.swift
+--- a/app/DshIOS/Views/StarMedia.swift	2026-12-29 09:28:36
++++ b/app/DshIOS/Views/StarMedia.swift	2026-12-29 10:02:32
+@@ -1,7 +1,14 @@
+ import SwiftUI
+ import AVFoundation
++import MediaPlayer
++import UniformTypeIdentifiers
+ import VLCKitSPM
+ 
++enum StarLoop: String, CaseIterable, Identifiable {
++    case off = "不循环", one = "单曲循环", all = "列表循环"
++    var id: String { rawValue }
++}
++
+ @MainActor final class StarPlayer: ObservableObject {
+     @Published private(set) var sources: [StarSource] = []
+     @Published private(set) var active: StarSource?
+@@ -9,29 +16,74 @@
+     @Published var playing = false
+     @Published var position: Float = 0
+     @Published var issue: String?
++    @Published var loop: StarLoop = .off
++    @Published var sleepMinutes = 0
+     private let vlc = VLCMediaPlayer()
+     private var watch: Task<Void, Never>?
++    private var sleepTask: Task<Void, Never>?
+     private var unreadable = false
++    private var queue: [UUID] = []
+     private var file: URL { URL.applicationSupportDirectory.appending(path: "star-media-v9.json") }
++    private var backup: URL { file.appendingPathExtension("bak") }
++    private var folder: URL { URL.applicationSupportDirectory.appending(path: "StarMedia", directoryHint: .isDirectory) }
++    private var observers: [NSObjectProtocol] = []
+ 
+     init() {
+-        if FileManager.default.fileExists(atPath: file.path) {
+-            do { sources = try JSONDecoder().decode([StarSource].self, from: Data(contentsOf: file)) }
+-            catch { unreadable = true; issue = "媒体库读取失败，已阻止覆盖。请解锁设备并重启应用。" }
++        loadLibrary()
++        observeAudio()
++        installRemote()
++    }
++
++    private func loadLibrary() {
++        let manager = FileManager.default
++        guard manager.fileExists(atPath: file.path) || manager.fileExists(atPath: backup.path) else { return }
++        if let data = try? Data(contentsOf: file), let list = try? JSONDecoder().decode([StarSource].self, from: data) {
++            sources = list
++            return
+         }
++        if let data = try? Data(contentsOf: backup), let list = try? JSONDecoder().decode([StarSource].self, from: data) {
++            sources = list
++            issue = "媒体库主文件损坏，已从备份恢复。"
++            try? persist(list)
++            return
++        }
++        unreadable = true
++        issue = "媒体库读取失败，已阻止覆盖。请解锁设备并重启应用。"
+     }
++
+     private func persist(_ list: [StarSource]) throws {
+         guard !unreadable else { throw CocoaError(.fileReadCorruptFile) }
+         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
++        if FileManager.default.fileExists(atPath: file.path) {
++            try? FileManager.default.removeItem(at: backup)
++            try? FileManager.default.copyItem(at: file, to: backup)
++        }
+         try JSONEncoder().encode(list).write(to: file, options: [.atomic, .completeFileProtection])
+         sources = list
+     }
++
+     func add(_ list: [StarSource]) throws {
+         let saved = Set(sources.map(\.url))
+         let unique = list.filter { !saved.contains($0.url) }
+         guard !unique.isEmpty else { throw StarSource.Issue.duplicate }
+         try persist(unique + sources)
+     }
++
++    func addLocal(_ urls: [URL], kind: StarKind) throws {
++        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++        var added: [StarSource] = []
++        for url in urls {
++            let accessed = url.startAccessingSecurityScopedResource()
++            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
++            let name = url.deletingPathExtension().lastPathComponent
++            let dest = folder.appending(path: UUID().uuidString + "-" + url.lastPathComponent)
++            if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
++            try FileManager.default.copyItem(at: url, to: dest)
++            added.append(.localFile(name: name.isEmpty ? url.lastPathComponent : name, kind: kind, url: dest))
++        }
++        try add(added)
++    }
++
+     private func update(_ item: StarSource, _ apply: (inout StarSource) -> Void) {
+         guard let i = sources.firstIndex(where: { $0.id == item.id }) else { return }
+         var next = sources
+@@ -41,6 +93,7 @@
+     func like(_ item: StarSource) { update(item) { $0.liked.toggle() } }
+     func remove(_ item: StarSource) {
+         if active?.id == item.id { stop() }
++        if item.local { try? FileManager.default.removeItem(at: item.url) }
+         do { try persist(sources.filter { $0.id != item.id }) }
+         catch { issue = "无法删除，请稍后再试。" }
+     }
+@@ -52,6 +105,7 @@
+         guard vlc.isSeekable else { return }
+         vlc.position = value
+         position = value
++        publishNowPlaying()
+     }
+     private func savePosition() {
+         guard let active, active.kind == .music || active.kind == .video, position > 0 else { return }
+@@ -65,6 +119,7 @@
+         playing = false
+         position = 0
+         status = "已停止"
++        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+     }
+     func interruptForVoice() {
+         guard active != nil else { return }
+@@ -72,6 +127,7 @@
+             vlc.pause()
+             savePosition()
+             playing = false
++            publishNowPlaying()
+         } else if vlc.state != .paused {
+             stop()
+         }
+@@ -85,27 +141,54 @@
+     }
+     func toggle() {
+         guard let active else { return }
+-        if vlc.isPlaying { vlc.pause(); savePosition() }
+-        else if vlc.state == .paused { vlc.play() }
++        if vlc.isPlaying { vlc.pause(); savePosition(); playing = false; publishNowPlaying() }
++        else if vlc.state == .paused { vlc.play(); playing = true; publishNowPlaying() }
+         else { play(sources.first { $0.id == active.id } ?? active) }
+     }
++    func next() { step(1) }
++    func previous() { step(-1) }
++    private func step(_ delta: Int) {
++        let ids = queue.isEmpty ? sources.map(\.id) : queue
++        guard let active, let index = ids.firstIndex(of: active.id), !ids.isEmpty else { return }
++        let next = (index + delta + ids.count) % ids.count
++        if let item = sources.first(where: { $0.id == ids[next] }) { play(item) }
++    }
++    func setSleep(_ minutes: Int) {
++        sleepTask?.cancel()
++        sleepMinutes = minutes
++        guard minutes > 0 else { return }
++        sleepTask = Task { [weak self] in
++            try? await Task.sleep(for: .seconds(minutes * 60))
++            guard !Task.isCancelled else { return }
++            self?.stop()
++            self?.sleepMinutes = 0
++            self?.status = "定时关闭"
++        }
++    }
+     func play(_ item: StarSource) {
+         stop()
++        NotificationCenter.default.post(name: .xxNativeAudio, object: nil)
+         do {
+             let audio = AVAudioSession.sharedInstance()
+             try audio.setCategory(.playback, mode: .default)
+             try audio.setActive(true)
+         } catch { issue = "暂时无法使用音频输出。"; return }
++        if queue.isEmpty || !queue.contains(item.id) {
++            queue = sources.filter { $0.kind == item.kind }.map(\.id)
++            if !queue.contains(item.id) { queue.insert(item.id, at: 0) }
++        }
+         active = item
+         status = "连接中…"
+         vlc.media = VLCMedia(url: item.url)
+         vlc.play()
++        publishNowPlaying()
+         watch = Task { [weak self] in
+             var began = false, waiting = 0
+             while !Task.isCancelled {
+                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                 guard let self, self.active?.id == item.id else { return }
+-                self.playing = self.vlc.isPlaying
++                let nowPlaying = self.vlc.isPlaying
++                if self.playing != nowPlaying { self.playing = nowPlaying }
+                 switch self.vlc.state {
+                 case .playing:
+                     if !began {
+@@ -114,17 +197,25 @@
+                         began = true
+                     }
+                     waiting = 0
+-                    self.status = "正在播放"
+-                    self.position = max(0, min(1, self.vlc.position))
+-                case .paused: self.status = "已暂停"
++                    if self.status != "正在播放" { self.status = "正在播放" }
++                    let next = max(0, min(1, self.vlc.position))
++                    if abs(next - self.position) >= 0.005 { self.position = next }
++                    self.publishNowPlaying()
++                case .paused:
++                    if self.status != "已暂停" { self.status = "已暂停" }
+                 case .ended:
+                     self.update(item) { $0.progress = 0 }
+-                    self.status = "播放结束"; self.position = 0; self.playing = false; return
++                    self.position = 0
++                    self.playing = false
++                    if self.loop == .one { self.play(item) }
++                    else if self.loop == .all { self.next() }
++                    else { self.status = "播放结束" }
++                    return
+                 case .error:
+                     self.status = "播放失败，请检查地址和网络"; self.playing = false; return
+                 default:
+                     waiting += 1
+-                    self.status = "缓冲中…"
++                    if self.status != "缓冲中…" { self.status = "缓冲中…" }
+                     if waiting >= 40 {
+                         self.vlc.stop(); self.playing = false; self.status = "连接超时，点播放重试"; return
+                     }
+@@ -132,6 +223,68 @@
+             }
+         }
+     }
++
++    private func publishNowPlaying() {
++        guard let active else { return }
++        let lengthMs = vlc.media?.length.intValue ?? 0
++        let duration = lengthMs > 0 ? Double(lengthMs) / 1000.0 : 0
++        var info: [String: Any] = [:]
++        info[MPMediaItemPropertyTitle] = active.name
++        info[MPMediaItemPropertyArtist] = "星弦 Pro"
++        info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? 1.0 : 0.0
++        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(position) * duration
++        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
++        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
++    }
++
++    private func installRemote() {
++        let center = MPRemoteCommandCenter.shared()
++        center.playCommand.addTarget { [weak self] _ in
++            Task { @MainActor in self?.toggle() }
++            return .success
++        }
++        center.pauseCommand.addTarget { [weak self] _ in
++            Task { @MainActor in self?.toggle() }
++            return .success
++        }
++        center.togglePlayPauseCommand.addTarget { [weak self] _ in
++            Task { @MainActor in self?.toggle() }
++            return .success
++        }
++        center.nextTrackCommand.addTarget { [weak self] _ in
++            Task { @MainActor in self?.next() }
++            return .success
++        }
++        center.previousTrackCommand.addTarget { [weak self] _ in
++            Task { @MainActor in self?.previous() }
++            return .success
++        }
++        center.changePlaybackPositionCommand.addTarget { [weak self] event in
++            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
++            let time = event.positionTime
++            Task { @MainActor in
++                guard let self, let length = self.vlc.media?.length.intValue, length > 0 else { return }
++                self.seek(Float(time / (Double(length) / 1000.0)))
++            }
++            return .success
++        }
++    }
++
++    private func observeAudio() {
++        let session = AVAudioSession.sharedInstance()
++        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
++            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
++            Task { @MainActor in
++                if type == AVAudioSession.InterruptionType.began.rawValue { self?.interruptForVoice() }
++            }
++        })
++        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
++            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
++            Task { @MainActor in
++                if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.interruptForVoice() }
++            }
++        })
++    }
+ }
+ 
+ private struct StarSurface: UIViewRepresentable {
+@@ -149,6 +302,7 @@
+     @ObservedObject var player: StarPlayer
+     @State private var kind: StarKind = .music
+     @State private var adding = false
++    @State private var importing = false
+     @State private var favorites = false
+     @State private var query = ""
+     @State private var remove: StarSource?
+@@ -184,8 +338,10 @@
+                                 Text(player.status).font(.footnote)
+                             }
+                             Spacer()
++                            Button { player.previous() } label: { Image(systemName:"backward.fill").frame(width:44,height:44) }.accessibilityLabel("上一首")
+                             Button { player.toggle() } label: { Image(systemName:player.playing ? "pause.fill":"play.fill").frame(width:44,height:44) }
+                                 .accessibilityLabel(player.playing ? "暂停":"播放")
++                            Button { player.next() } label: { Image(systemName:"forward.fill").frame(width:44,height:44) }.accessibilityLabel("下一首")
+                             Button { player.stop() } label: { Image(systemName:"stop.fill").frame(width:44,height:44) }.accessibilityLabel("停止")
+                         }.buttonStyle(.plain)
+                         if item.kind == .music || item.kind == .video {
+@@ -193,6 +349,15 @@
+                                 if !moving, let target = dragging { player.seek(target); dragging = nil }
+                             }.accessibilityLabel("播放进度")
+                         }
++                        Picker("循环", selection: $player.loop) {
++                            ForEach(StarLoop.allCases) { mode in Text(mode.rawValue).tag(mode) }
++                        }.pickerStyle(.segmented)
++                        Picker("定时关闭", selection: Binding(get: { player.sleepMinutes }, set: { player.setSleep($0) })) {
++                            Text("关闭").tag(0)
++                            Text("15 分钟").tag(15)
++                            Text("30 分钟").tag(30)
++                            Text("60 分钟").tag(60)
++                        }
+                     }
+                     .padding(16).foregroundStyle(.white).tint(.white)
+                     .background(LinearGradient(colors:[Color(red:0.16,green:0.13,blue:0.32),Color(red:0.46,green:0.20,blue:0.35)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:24))
+@@ -200,6 +365,7 @@
+                 }
+                 HStack(spacing:8) {
+                     Button { adding = true } label: { Label("添加媒体源",systemImage:"plus.circle.fill").frame(minHeight:44) }
++                    Button { importing = true } label: { Label("导入本地文件",systemImage:"folder").frame(minHeight:44) }
+                     Spacer()
+                     Button { favorites.toggle() } label: { Label("收藏",systemImage:favorites ? "heart.fill":"heart").frame(minHeight:44) }
+                         .accessibilityValue(favorites ? "仅看收藏":"全部")
+@@ -207,7 +373,7 @@
+             }
+             Section(favorites ? "我的收藏":"媒体库") {
+                 if items.isEmpty {
+-                    ContentUnavailableView("暂无匹配内容",systemImage:kind.symbol,description:Text("可添加自己的 HTTPS 直链，或粘贴 M3U 列表。"))
++                    ContentUnavailableView("暂无匹配内容",systemImage:kind.symbol,description:Text("可导入本机音视频，或添加自己的 HTTPS 直链。"))
+                 }
+                 ForEach(items) { item in
+                     HStack(spacing:8) {
+@@ -216,7 +382,7 @@
+                                 Image(systemName:managing ? "trash" : (player.active?.id == item.id ? "waveform":item.kind.symbol))
+                                 VStack(alignment:.leading,spacing:4) {
+                                     Text(verbatim:item.name).foregroundStyle(.primary).lineLimit(2)
+-                                    Text(verbatim:item.url.host ?? "").font(.caption).foregroundStyle(.secondary)
++                                    Text(verbatim:item.local ? "本机文件" : (item.url.host ?? "")).font(.caption).foregroundStyle(.secondary)
+                                 }
+                                 Spacer()
+                             }.frame(minHeight:44).contentShape(Rectangle())
+@@ -234,6 +400,15 @@
+         .searchable(text:$query,prompt:"搜索已添加的媒体")
+         .onChange(of: adding) { _, open in if !open { favorites = false; query = "" } }
+         .sheet(isPresented:$adding) { StarImport(player:player,kind:$kind) }
++        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .movie, .mpeg4Movie], allowsMultipleSelection: true) { result in
++            switch result {
++            case .success(let urls):
++                do { try player.addLocal(urls, kind: kind) }
++                catch { player.issue = error.localizedDescription }
++            case .failure(let error):
++                player.issue = error.localizedDescription
++            }
++        }
+         .confirmationDialog("从本机移除此媒体源？",isPresented:Binding(get:{remove != nil},set:{if !$0 {remove=nil}}),presenting:remove) { item in
+             Button("确认删除",role:.destructive) { player.remove(item) }
+         }
+@@ -290,6 +465,11 @@
+                     Button { open(.music) } label: { Label("本地音乐与 LRC 歌词",systemImage:"music.note.list") }
+                     NavigationLink { SettingsView() } label: { Label("外观、语言与应用设置",systemImage:"gearshape") }
+                 }
++                Section("关于") {
++                    Text("星弦 Pro")
++                    Text("基于 Fish Pocket 开发，上游许可见探索页。")
++                        .font(.footnote).foregroundStyle(.secondary)
++                }
+             }.navigationTitle("我的")
+         }.settingsStyle()
+     }
+@@ -305,8 +485,10 @@
+                     Label(item.name,systemImage:item.kind.symbol).lineLimit(1)
+                         .frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                 }
++                Button { player.previous() } label: { Image(systemName:"backward.fill").frame(width:36,height:44) }.accessibilityLabel("上一首")
+                 Button { player.toggle() } label: { Image(systemName:player.playing ? "pause.fill":"play.fill").frame(width:44,height:44) }
+                     .accessibilityLabel(player.playing ? "暂停":"播放")
++                Button { player.next() } label: { Image(systemName:"forward.fill").frame(width:36,height:44) }.accessibilityLabel("下一首")
+                 Button { player.stop() } label: { Image(systemName:"xmark").frame(width:44,height:44) }.accessibilityLabel("关闭播放")
+             }
+             .buttonStyle(.plain).padding(.horizontal,16).background(.regularMaterial)
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/ShareExtension/ShareView.swift b/app/ShareExtension/ShareView.swift
+--- a/app/ShareExtension/ShareView.swift	2026-12-29 09:28:36
++++ b/app/ShareExtension/ShareView.swift	2026-12-29 09:52:13
+@@ -10,7 +10,7 @@
+     var body: some View {
+         NavigationStack {
+             content
+-                .navigationTitle("发送到 Fish Pocket")
++                .navigationTitle("发送到 星弦 Pro")
+                 .navigationBarTitleDisplayMode(.inline)
+                 .toolbar {
+                     ToolbarItem(placement: .cancellationAction) {
+@@ -27,13 +27,13 @@
+         switch model.phase {
+         case .empty:
+             ContentUnavailableView("没能读取分享的内容", systemImage: "exclamationmark.triangle",
+-                                   description: Text("换一种方式分享，或者在 Fish Pocket 里从文件添加。"))
++                                   description: Text("换一种方式分享，或者在星弦 Pro 里从文件添加。"))
+         case .waitingForApp where model.preset?.target == .miniApp:
+             ContentUnavailableView("已经准备好", systemImage: "checkmark.circle",
+-                                   description: Text("打开 Fish Pocket 就会导入这个 Mini App。"))
++                                   description: Text("打开星弦 Pro 就会导入这个 Mini App。"))
+         case .waitingForApp:
+             ContentUnavailableView("已经准备好", systemImage: "checkmark.circle",
+-                                   description: Text("打开 Fish Pocket 就能在输入框里看到，确认后再发送。"))
++                                   description: Text("打开星弦 Pro 就能在输入框里看到，确认后再发送。"))
+         case .reading where model.preset != nil, .ready where model.preset != nil:
+             // From the top row: nothing to pick, just a moment to read what was shared.
+             VStack(spacing: 10) {
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/Watch/Views/HomeView.swift b/app/Watch/Views/HomeView.swift
+--- a/app/Watch/Views/HomeView.swift	2026-12-29 09:28:36
++++ b/app/Watch/Views/HomeView.swift	2026-12-29 09:52:13
+@@ -89,7 +89,7 @@
+ 
+     private var subline: LocalizedStringKey {
+         switch model.mood {
+-        case .offline: "在 iPhone 上打开 Fish Pocket"
++        case .offline: "在 iPhone 上打开星弦 Pro"
+         case .unknown: "iPhone 上的 App 可能没在运行"
+         case .waiting: "\(model.snapshot?.waiting.count ?? 0) 个会话在等你"
+         case .running: "\(model.snapshot?.running.count ?? 0) 个会话在跑"
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/app/project.yml b/app/project.yml
+--- a/app/project.yml	2026-12-29 09:28:36
++++ b/app/project.yml	2026-12-29 09:51:25
+@@ -30,7 +30,7 @@
+     # Changing it sends the TestFlight public beta back through review: a beta build bumps the build number.
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "9.0"
+-    CURRENT_PROJECT_VERSION: "91"
++    CURRENT_PROJECT_VERSION: "92"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/build-xingxian.sh b/build-xingxian.sh
+--- a/build-xingxian.sh	2026-12-29 09:28:36
++++ b/build-xingxian.sh	2026-12-29 09:51:26
+@@ -43,6 +43,6 @@
+ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v9-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v9-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v9-unsigned.ipa 9.0 91
+-mv XingXian-Pro-v9-unsigned.ipa "$root/"
+-echo "$root/XingXian-Pro-v9-unsigned.ipa"
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v9-unsigned.ipa 9.0 92
++mv XingXian-Pro-v9-unsigned.ipa "$root/XingXian-Pro-v9-final-unsigned.ipa"
++echo "$root/XingXian-Pro-v9-final-unsigned.ipa"
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/verification/LibraryTests.swift b/verification/LibraryTests.swift
+--- a/verification/LibraryTests.swift	2026-12-29 09:28:36
++++ b/verification/LibraryTests.swift	2026-12-29 09:53:29
+@@ -10,6 +10,26 @@
+             do { _ = try StarSource.parse(bad,name:"",kind:.live); fatalError("Invalid input accepted") }
+             catch is StarSource.Issue {}
+         }
++        var kept = rows[0]
++        kept.progress = 0.42
++        kept.lastPlay = Date(timeIntervalSince1970: 1_800_000_000)
++        let again = try JSONDecoder().decode(StarSource.self, from: JSONEncoder().encode(kept))
++        precondition(again.progress == 0.42)
++        precondition(again.url == kept.url)
++        let folder = FileManager.default.temporaryDirectory.appending(path: "star-media-regress")
++        try? FileManager.default.removeItem(at: folder)
++        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++        let file = folder.appending(path: "star-media-v9.json")
++        let backup = file.appendingPathExtension("bak")
++        try JSONEncoder().encode(rows).write(to: backup)
++        try Data("{broken".utf8).write(to: file)
++        let recoveredBackup: [StarSource]
++        if let data = try? Data(contentsOf: file), let list = try? JSONDecoder().decode([StarSource].self, from: data) {
++            recoveredBackup = list
++        } else {
++            recoveredBackup = try JSONDecoder().decode([StarSource].self, from: Data(contentsOf: backup))
++        }
++        precondition(recoveredBackup == rows)
+         print("Media source checks passed")
+     }
+ }
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/verification/check_ipa.py b/verification/check_ipa.py
+--- a/verification/check_ipa.py	2026-12-29 09:28:36
++++ b/verification/check_ipa.py	2026-12-29 09:51:27
+@@ -29,5 +29,7 @@
+         require(z.getinfo(root+res).file_size>0,"Missing "+res)
+     print("DS Bot",json.loads(z.read(root+"nodejs-project/node_modules/ds-bot/package.json"))["version"])
+     if version=="9.0":
+-        require(b"callStarted" in z.read(root+"v7.js"),"Outdated companion bridge")
++        companion = z.read(root+"v7.js")
++        require(b"callStarted" in companion,"Outdated companion bridge")
++        require(b"starLeave" in companion and b"listenEpoch" in companion,"Companion lifecycle missing")
+     print("Package checks passed")
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/verification/companion-regress.cjs b/verification/companion-regress.cjs
+--- a/verification/companion-regress.cjs	1969-12-31 16:00:00
++++ b/verification/companion-regress.cjs	2026-12-29 09:57:10
+@@ -0,0 +1,70 @@
++const {chromium}=require('playwright-core'), assert=require('assert/strict');
++(async()=>{
++const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
++try{
++process.chdir(require('path').join(__dirname,'../app/Companion'));
++const page=await browser.newPage({viewport:{width:390,height:844}});
++const errors=[];
++page.on('pageerror',e=>errors.push(e.message));
++page.on('dialog',d=>d.accept());
++await page.route(/^https?:/,r=>r.abort());
++await page.addInitScript(()=>{
++  localStorage.xingxian_state='{broken';
++  localStorage.xingxian_persona='nope';
++  localStorage.xx_flow='{';
++  localStorage.xingxian_msgs='[]';
++  window.starStart='chat';
++  window.webkit={messageHandlers:{
++    star:{postMessage:o=>{}},
++    vault:{postMessage:async d=>d.action==='clear'?'': 'sk-ws-'},
++    nativeFetch:{postMessage:async d=>{
++      if(window.hold) await new Promise(r=>window.release=r);
++      if(window.fail) throw Error('模拟离线 sk-secretvalue123456');
++      return {status:200,body:JSON.stringify({choices:[{message:{content:'好的'}}]})};
++    }}
++  }};
++  window.SpeechRecognition=window.webkitSpeechRecognition=class{
++    start(){ window.recog=this; }
++    abort(){ this.aborted=true; }
++  };
++});
++await page.goto('file://'+process.cwd()+'/mio-full.html');
++const run=s=>page.evaluate(s);
++await page.waitForTimeout(200);
++assert.equal(await run('state.full'),78);
++assert.equal(await run('persona.gentle'),80);
++
++await run("go('chat'); voiceIn()");
++await run("go('home'); recog.onresult({results:[[{transcript:'离开后不该发送'}]]})");
++await page.waitForTimeout(50);
++assert.equal(await run('messages.length'),0);
++assert.equal(await run("$('inp').value"),'');
++
++await run("Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:()=>new Promise(r=>window.acceptMic=r)}})");
++await run("go('func'); openApp('回响')");
++await page.waitForTimeout(50);
++await run("void recordMemo(); true");
++await run("go('home'); acceptMic({getTracks:()=>[{stop(){window.micStopped=true}}]})");
++await page.waitForTimeout(50);
++assert.equal(await run('window.micStopped'),true);
++assert.equal(await run('recording'),null);
++
++await run("go('chat'); $('mute').click(); window.fail=true; $('inp').value='失败一次'; send()");
++assert.equal(await run('messages.some(m=>m.content===\"失败一次\")'),false);
++assert.match(await run("$('chatstatus').textContent"),/失败/);
++assert.doesNotMatch(await run("$('chatstatus').textContent"),/sk-secret/);
++await run("window.fail=false; window.hold=true; $('inp').value='下一句'; void send(); true");
++await run("stopChat()");
++await run("release&&release()");
++await page.waitForTimeout(50);
++assert.equal(await run("$('inp').value"),'下一句');
++assert.equal(await run('messages.length'),0);
++
++await run("localStorage.xx_draft='草稿还在'");
++await page.reload();
++await page.waitForTimeout(200);
++assert.equal(await run("$('inp').value"),'草稿还在');
++assert.deepEqual(errors,[]);
++console.log('REGRESS PASS');
++}finally{await browser.close()}
++})().catch(e=>{console.error(e);process.exitCode=1});
+diff -ruN --exclude vendor --exclude build --exclude DshIOS.xcodeproj --exclude *.ipa --exclude build-final.log --exclude node_modules --exclude StarDerived a/verification/companion.cjs b/verification/companion.cjs
+--- a/verification/companion.cjs	2026-12-29 09:28:36
++++ b/verification/companion.cjs	2026-12-29 09:53:23
+@@ -25,9 +25,9 @@
+ console.log(await run('[typeof setupUI,typeof key,key(),localStorage.mio_qwen_key,document.querySelectorAll(".app").length]'));
+ assert.equal(await run('localStorage.mio_qwen_key'),undefined);
+ await run("go('chat');$('mute').click();$('inp').value='测试';window.fail=true;send()");
+-await run("window.fail=false;$('chatstatus button')?.click()");
+-await run("document.querySelector('#chatstatus button').click()");
+-await page.waitForTimeout(100);
++assert.equal(await run('messages.length'),0);
++assert.equal(await run("$('inp').value"),'测试');
++await run("window.fail=false;send(true)");
+ assert.equal(await run('messages.length'),2);
+ await run("document.querySelectorAll('#msgs .msg button')[1].click()");
+ assert.deepEqual(await run('events.at(-1)'),{action:'draft',text:'整理明天的计划'});
