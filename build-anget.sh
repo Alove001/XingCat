@@ -12,7 +12,8 @@ echo "Work: $work"
 tar -xzf "$work/base.tar.gz" -C "$work"
 cd "$work/XingXian-Pro-v9-final"
 unzip -oq "$base/anget/Anget-V10-B101-delta.zip"
-grep -q 'CURRENT_PROJECT_VERSION: "101"' app/project.yml
+unzip -oq "$base/anget/Anget-Elyra-B102.zip"
+grep -q 'CURRENT_PROJECT_VERSION: "102"' app/project.yml
 bash -n build-xingxian.sh
 test -s app/DshIOS/MiniApps/MiniAppExamples/anget-list/App.jsx
 echo "Source: $PWD"
@@ -23,6 +24,8 @@ swiftc app/DshIOS/Views/StarLibrary.swift verification/LibraryTests.swift -o "$w
 TMPDIR=$(mktemp -d) "$work/media"
 swiftc app/DshIOS/PhoneControl/AngetCommand.swift verification/commands.swift -o "$work/commands"
 "$work/commands"
+swiftc app/DshIOS/Views/ElyraPacket.swift verification/ElyraLink.swift -o "$work/link"
+"$work/link" check
 node --check app/Companion/v7.js
 if [ "$mode" = test ]; then
     if ! node -e "require.resolve('playwright-core')" 2>/dev/null; then
