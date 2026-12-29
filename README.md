@@ -1,15 +1,17 @@
-# 星弦 v8 与星弦 Pro v9
+# 星弦 Pro · Anget 10.0 Build 101
 
-这是基于 [Fish Pocket](https://github.com/imsai-sh/fish-pocket) 的个人修改项目。两个独立 iOS 工程共用一份去重源码包，包含陪伴、智能体、群聊、模型管理等功能，Pro 另有影音中心。保留上游 [许可证](LICENSE) 和 [第三方声明](THIRD_PARTY_NOTICES.md)。
-
-## 云端 Mac 编译
-
-请在完整克隆后运行，分卷无需手动拼接。
+Grok 请在本分支根目录执行。先运行测试，再编译并处理所有错误，提交修复源码和分卷到新的产物分支，保留 main 与 V9。
 
 ```bash
-git clone https://github.com/Alove001/XingCat.git
-cd XingCat
-bash build-cloud.sh all
+bash build-anget.sh check
+bash build-anget.sh test
+bash build-anget.sh build
 ```
 
-仅解包校验用 `bash build-cloud.sh check`，仅构建一个版本用 `bash build-cloud.sh v8` 或 `bash build-cloud.sh v9`。输出为未签名 IPA 及其分卷，详细要求见 [Grok 编译说明](GROK-BUILD.md)。不要提交密钥、证书或个人配置。
+check 只还原源码，test 需要 Mac、Chrome、Node 24、Python 3 和 Swift。build 需要完整 Xcode、iPhoneOS SDK 和 XcodeGen。每条命令都会新建工作目录。**修改还原后的代码后，请进该源码目录直接运行 bash build-xingxian.sh，避免再次解包丢失改动。** 原 build-cloud.sh 仅用于旧版本。
+
+[编译验收说明](anget/ANGET-V10.md) · [后台选型](anget/SERVER.md)
+
+本分支提供 V9 最终源码分卷加 V10 累积增量包。deliver 里的 IPA 是旧 V9。新版本未在此处签名。请保持 ai.muse.xingxian.pro，版本 10.0 (101)，不填证书和 API Key。产物每卷 18,000,000 字节。另附 SHA256、字节数、日志和未通过项。
+
+新增验收项包括手机语音及文字指令、iCTRL 连接状态、三种生活 Mini App 与本机模板创建、Widget 摘要、管理台 M3U 导入、媒体文件回滚和天气缓存。外部服务未在真机验收。手机操控测试仅预览，不实际发送或购买。Mac 管理台在还原后的 Admin/start.command，保持本机使用。
