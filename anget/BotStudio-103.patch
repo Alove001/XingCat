@@ -1,0 +1,441 @@
+diff --git a/app/DshIOS/Views/BotChatView.swift b/app/DshIOS/Views/BotChatView.swift
+index 4329640..6c4bdd6 100644
+--- a/app/DshIOS/Views/BotChatView.swift
++++ b/app/DshIOS/Views/BotChatView.swift
+@@ -5,6 +5,8 @@ import SwiftUI
+ struct BotChatView: View {
+     @Environment(AppModel.self) private var app
+     let botId: String
++    @State private var studioOpen = false
++    @State private var nextDetail: BotDetailView.Tab?
+     @State private var detailOpen = false
+     @State private var detailTab = BotDetailView.Tab.profile
+     @State private var sideChatOpen = false
+@@ -16,9 +18,11 @@ struct BotChatView: View {
+         let team = app.botTeam
+         if let bot = team.bot(botId) {
+             ConversationView(sessionId: bot.sessionId, selection: $selection, openDrawer: nil, bot: BotChrome(
+-                title: AnyView(Button { detailOpen = true } label: { BotTitle(bot: bot).modifier(BotTitleCapsule()) }
++                title: AnyView(Button { detailOpen = true } label: { BotAvatar(bot: bot, size: 40, live: true).frame(width: 44, height: 44).contentShape(Circle()) }
+                     .buttonStyle(.plain)
+-                    .accessibilityHint("查看 Bot 详情")),
++                    .accessibilityLabel(Text(verbatim: bot.name)).accessibilityHint("查看 Bot 详情")),
++                nameplate: AnyView(Button { studioOpen = true } label: { BotNameplate(bot: bot) }
++                    .buttonStyle(.plain).accessibilityHint("打开智能体空间")),
+                 accessory: AnyView(BotPending(bot: bot)),
+                 menu: { model, tools in AnyView(BotChatMenu(target: .bot(bot.id), model: model, tools: tools)) },
+                 tools: true
+@@ -26,9 +30,21 @@ struct BotChatView: View {
+             .id(bot.sessionId)
+             .environment(\.botTimeline, BotTimeline(hiddenTurns: team.hiddenTurns(of: bot), earlierFrom: bot.parts.isEmpty || bot.followsCleanPart ? nil : bot.sessionId, showsThinking: team.showsThinking, sessionId: bot.sessionId, ownsFailure: BotFailureCard.shows(bot, in: team)))
+             .environment(\.botComposer, .bot(bot.id))
+-            .environment(\.userBubbleTint, team.bubbleTint(of: bot))
++            .environment(\.userBubbleTint, team.bubbleTint(of: bot) ?? BubbleTint(fill: Color(red: 0.73, green: 0.11, blue: 0.42), text: .white))
+             .openingOtherSessions($selection, from: bot.sessionId)
+             // Sheets over the chat: their links open in the Bot's own browser too, as in the chat.
++            .sheet(isPresented: $studioOpen, onDismiss: {
++                if let tab = nextDetail {
++                    nextDetail = nil
++                    detailTab = tab
++                    detailOpen = true
++                }
++            }) {
++                BotStudio(bot: bot) { nextDetail = $0 }
++                    .presentationDetents([.medium, .large])
++                    .presentationDragIndicator(.visible)
++                    .presentationBackground(.regularMaterial)
++            }
+             .sheet(isPresented: $detailOpen, onDismiss: { detailTab = .profile }) {
+                 BotDetailView(botId: botId, tab: detailTab).environment(\.browserLinks, BrowserLinks(sessionId: bot.sessionId, origin: app.client.origin))
+                     .sheetNotices()
+@@ -65,26 +81,31 @@ struct BotChatView: View {
+     }
+ }
+ 
+-/// The bar's title: the Bot's mark, name and what it is doing.
+-private struct BotTitle: View {
++private struct BotNameplate: View {
+     @Environment(AppModel.self) private var app
++    @Environment(\.verticalSizeClass) private var height
+     let bot: BotInfo
+ 
+     var body: some View {
+         let team = app.botTeam
+-        HStack(spacing: 8) {
+-            BotAvatar(bot: bot, size: 28, live: true)
+-            VStack(alignment: .leading, spacing: 0) {
+-                Text(bot.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
++        VStack(spacing: 2) {
++            HStack(spacing: 5) {
++                Text(verbatim: bot.name).font(.subheadline.bold()).lineLimit(1).truncationMode(.middle)
++                Image(systemName: "chevron.down").font(.caption2.bold()).accessibilityHidden(true)
++            }
++            if height != .compact {
+                 if let doing = team.doingText(bot.id) {
+-                    AILabelledSubtitle { Text(doing).font(.caption2).foregroundStyle(team.isWorking(bot.id) ? Palette.running : Palette.waiting) }
+-                } else if !bot.role.isEmpty {
+-                    AILabelledSubtitle { Text(bot.role).font(.caption2).foregroundStyle(Palette.secondary) }
+-                } else {
+-                    AIContentLabel()
+-                }
++                    AILabelledSubtitle {
++                        Text(doing).font(.caption2).lineLimit(1)
++                            .foregroundStyle(team.isWorking(bot.id) ? Palette.running : Palette.waiting)
++                    }
++                } else { AIContentLabel() }
+             }
+         }
++        .padding(.horizontal, 16).padding(.vertical, 6)
++        .background(.regularMaterial, in: Capsule())
++        .overlay(Capsule().strokeBorder(.primary.opacity(0.12)))
++        .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+     }
+ }
+ 
+@@ -655,7 +676,9 @@ struct BotChatMenu: View {
+                 }
+             }
+         } label: {
+-            Image(systemName: "ellipsis")
++            if case .bot = target {
++                Image(systemName: "equal").frame(minWidth: 32, minHeight: 36)
++            } else { Image(systemName: "ellipsis") }
+         }
+         .accessibilityLabel("更多操作")
+         .sheet(isPresented: $choosingModel) {
+@@ -674,3 +697,95 @@ struct BotChatMenu: View {
+ private struct EarlierSheet: Identifiable {
+     let id: String
+ }
++
++private struct BotStudio: View {
++    @Environment(\.dismiss) private var dismiss
++    @Environment(AppModel.self) private var app
++    @Environment(\.dynamicTypeSize) private var type
++    @State private var picking = false
++    let bot: BotInfo
++    let open: (BotDetailView.Tab) -> Void
++
++    private enum Starter: String, CaseIterable {
++        case talk = "一起想想", explore = "深入研究", create = "创作视频", plan = "拆解任务"
++        var icon: String {
++            switch self {
++            case .talk: return "bubble.left.and.bubble.right"
++            case .explore: return "text.magnifyingglass"
++            case .create: return "film"
++            case .plan: return "checklist"
++            }
++        }
++        var draft: String {
++            switch self {
++            case .talk: return "请先问我一个最关键的问题，再一起梳理思路。我的想法是："
++            case .explore: return "请对比不同观点，列出可核对的来源和仍不确定的地方。如果无法联网请注明。研究主题："
++            case .create: return "请为一段 15 秒的 9:16 竖屏视频写分镜和首帧提示词，保持人物造型一致。先给我确认脚本。场景："
++            case .plan: return "请把目标拆成可执行的步骤，标出依赖和验收标准。先给我确认计划。目标："
++            }
++        }
++    }
++
++    var body: some View {
++        let team = app.botTeam
++        let current = team.bot(bot.id) ?? bot
++        ScrollView {
++            VStack(alignment: .leading, spacing: 16) {
++                HStack(spacing: 12) {
++                    BotAvatar(bot: current, size: 48, live: true)
++                    VStack(alignment: .leading, spacing: 4) {
++                        Text(verbatim: current.name).font(.headline).lineLimit(2)
++                        Button { picking = true } label: {
++                            HStack(spacing: 4) {
++                                Text(verbatim: team.modelName(current.model) ?? String(localized: "选择模型"))
++                                    .lineLimit(1).truncationMode(.middle)
++                                Image(systemName: "chevron.up.chevron.down")
++                            }.font(.subheadline)
++                        }.accessibilityHint("切换当前智能体的模型")
++                    }
++                    Spacer()
++                    Button { dismiss() } label: {
++                        Image(systemName: "xmark").frame(width: 44, height: 44)
++                            .background(.thinMaterial, in: Circle())
++                    }.accessibilityLabel("关闭")
++                }
++                Text("快捷起草").font(.headline)
++                LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 270 : 132), spacing: 10)], spacing: 10) {
++                    ForEach(Starter.allCases, id: \.rawValue) { starter in
++                        Button {
++                            guard current.sessionId == bot.sessionId, app.pendingDrafts[current.sessionId] == nil else { return }
++                            app.pendingDrafts[current.sessionId] = starter.draft
++                            dismiss()
++                        } label: {
++                            Label(starter.rawValue, systemImage: starter.icon)
++                                .font(.subheadline.weight(.medium)).padding(.horizontal, 12)
++                                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
++                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
++                        }
++                        .disabled(current.waiting || current.sessionMissing || current.sessionId != bot.sessionId || app.pendingDrafts[current.sessionId] != nil)
++                    }
++                }
++                Text(current.waiting ? "先选择模型，再使用快捷起草。" : "模板会追加到输入框，编辑后由你发送。")
++                    .font(.footnote).foregroundStyle(.secondary)
++                Divider()
++                HStack {
++                    shortcut("记忆", icon: "brain", tab: .memory)
++                    shortcut("定时任务", icon: "calendar", tab: .schedules)
++                    shortcut("资料", icon: "person.crop.circle", tab: .profile)
++                }
++            }.buttonStyle(.plain).padding(20).padding(.top, 8)
++        }
++        .sheet(isPresented: $picking) {
++            CatalogModelSheet(target: .bot(bot.id)).sheetNotices()
++        }
++    }
++
++    private func shortcut(_ title: LocalizedStringKey, icon: String, tab: BotDetailView.Tab) -> some View {
++        Button { open(tab); dismiss() } label: {
++            VStack(spacing: 6) {
++                Image(systemName: icon).font(.title3)
++                Text(title).font(.caption)
++            }.frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
++        }
++    }
++}
+diff --git a/app/DshIOS/Views/BotRoomView.swift b/app/DshIOS/Views/BotRoomView.swift
+index ff8907d..485a0e3 100644
+--- a/app/DshIOS/Views/BotRoomView.swift
++++ b/app/DshIOS/Views/BotRoomView.swift
+@@ -5,6 +5,7 @@ import SwiftUI
+ /// the keyboard) is the conversation view's own: a Bot's chat is an ordinary session.
+ struct BotChrome {
+     var title: AnyView
++    var nameplate: AnyView? = nil
+     var accessory: AnyView?
+     /// The chat's own menu in the bar, given the conversation it is for and how to reach its tools.
+     var menu: ((SessionModel, BotChatTools?) -> AnyView)?
+diff --git a/app/DshIOS/Views/ComposerView.swift b/app/DshIOS/Views/ComposerView.swift
+index 319e88a..ed5cf3a 100644
+--- a/app/DshIOS/Views/ComposerView.swift
++++ b/app/DshIOS/Views/ComposerView.swift
+@@ -169,9 +169,20 @@ struct ComposerView: View {
+                 // The bar turns at the touch; only letting go eases back.
+                 .animation(voice.holding ? nil : .snappy(duration: 0.18), value: voice.phase)
+                 .animation(.snappy(duration: 0.18), value: voice.cancelArmed)
+-                .composerSurface()
++                .modifier(BotInputSurface(isBot: directBot != nil))
+                 .deskPetObstacle()
+         }
++        .toolbar {
++            if directBot != nil {
++                ToolbarItem(placement: .topBarTrailing) {
++                    Button(action: startCall) {
++                        Image(systemName: "phone.fill").frame(width: 38, height: 38).contentShape(Circle())
++                    }
++                    .accessibilityLabel("语音通话")
++                    .disabled(!callOffered || voice.phase != .idle)
++                }
++            }
++        }
+         .task(id: pendingDraft) {
+             guard let pendingDraft else { return }
+             // The same draft again (a Mini App's 让 Agent 修改 chosen twice before sending) is not added twice.
+@@ -425,8 +436,18 @@ struct ComposerView: View {
+     }
+ 
+     /// C-83, shortened: the keyboard's `/` and `@` have the ＋ tray, the queue has its own bar.
++    private var directBot: BotInfo? {
++        guard case .bot(let id) = botComposer else { return nil }
++        return app.botTeam.bot(id)
++    }
++
+     private var placeholder: LocalizedStringKey {
+-        composer.planActive ? "描述任务" : "发消息"
++        if composer.planActive { return "描述任务" }
++        if let bot = directBot {
++            let name = String(bot.name.prefix(10)) + (bot.name.count > 10 ? "…" : "")
++            return "向 \(name) 提问"
++        }
++        return "发消息"
+     }
+ 
+     /// C-84: a leading command taking arguments with none typed yet shows what to write.
+@@ -446,7 +467,7 @@ struct ComposerView: View {
+             showTray = true
+         } label: {
+             Image(systemName: "plus").font(.system(size: 17, weight: .medium)).foregroundStyle(Palette.ink)
+-                .frame(width: 38, height: 38).background(Palette.control, in: Circle())
++                .frame(width: 38, height: 38).background(directBot == nil ? Palette.control : Color.clear, in: Circle())
+                 .hitTarget()
+         }
+         .accessibilityLabel("添加附件、调用指令、切换模式")
+@@ -496,7 +517,7 @@ struct ComposerView: View {
+         HStack(spacing: 0) {
+             if model.running { stopButton(prominent: empty || voice.mode) }
+             if !voice.mode && (!empty || (!model.running && !micOffered)) { sendButton(empty: empty) }
+-            if callOffered { callButton }
++            if directBot == nil && callOffered { callButton }
+         }
+     }
+ 
+@@ -582,8 +603,8 @@ struct ComposerView: View {
+             .holdHidden(voice.phase != .idle)
+         } else if micOffered {
+             Button(action: openVoice) {
+-                Image(systemName: "wave.3.right").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.ink)
+-                    .frame(width: 38, height: 38).background(Palette.control, in: Circle())
++                Image(systemName: directBot == nil ? "wave.3.right" : "mic.fill").font(.system(size: directBot == nil ? 15 : 17, weight: .medium)).foregroundStyle(Palette.ink)
++                    .frame(width: 38, height: 38).background(directBot == nil ? Palette.control : Color.clear, in: Circle())
+                     .hitTarget()
+             }
+             .accessibilityLabel("切换到语音输入")
+@@ -1029,3 +1050,18 @@ extension View {
+         opacity(hidden ? 0 : 1).allowsHitTesting(!hidden)
+     }
+ }
++
++private struct BotInputSurface: ViewModifier {
++    let isBot: Bool
++    func body(content: Content) -> some View {
++        if isBot {
++            let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
++            if #available(iOS 26.0, *) {
++                content.composerSurface()
++            } else {
++                content.background(.regularMaterial, in: shape)
++                    .overlay(shape.strokeBorder(.primary.opacity(0.14)).allowsHitTesting(false))
++            }
++        } else { content.composerSurface() }
++    }
++}
+diff --git a/app/DshIOS/Views/ConversationView.swift b/app/DshIOS/Views/ConversationView.swift
+index c4f68ac..366296a 100644
+--- a/app/DshIOS/Views/ConversationView.swift
++++ b/app/DshIOS/Views/ConversationView.swift
+@@ -438,6 +438,12 @@ struct ConversationView: View {
+             // in landscape. Cut at the sides only.
+             .mask { Rectangle().padding(.vertical, -200) }
+         }
++        .safeAreaInset(edge: .top, spacing: 0) {
++            if let nameplate = bot?.nameplate {
++                nameplate.padding(.horizontal, 48).padding(.bottom, 6)
++                    .frame(maxWidth: .infinity)
++            }
++        }
+         .conversationBackground()
+         .overlayPreferenceValue(DeskPetObstacles.self) { obstacles in
+             if presentedInteractionId(model) == nil {
+@@ -466,6 +472,11 @@ struct ConversationView: View {
+             }
+             if let bot {
+                 title { bot.title }
++                if bot.nameplate != nil, !barButtonsAway, let menu = bot.menu {
++                    ToolbarItem(placement: .topBarLeading) {
++                        menu(model, BotChatTools(toggleWorkbench: toggleWorkbench, openBrowser: openBrowser))
++                    }
++                }
+             }
+             // As the web keeps 新会话 in its sidebar, the bar keeps it one tap away: no drawer
+             // first. A blank conversation is already a new one, so it only shows on a started one.
+@@ -514,7 +525,7 @@ struct ConversationView: View {
+                     // A Bot runs no subagents of DSH's, its scheduled tasks are on its own page, and
+                     // its background jobs float over the chat's foot.
+                     if bot == nil { SessionHeaderActions(sessionId: sessionId) { headerSheet = $0 } }
+-                    if let menu = bot?.menu {
++                    if bot?.nameplate == nil, let menu = bot?.menu {
+                         // A group chat has no workbench of its own, only its members' browsers and its own.
+                         menu(model, hasTools ? BotChatTools(toggleWorkbench: toggleWorkbench, openBrowser: openBrowser)
+                             : roomId != nil ? BotChatTools(toggleWorkbench: nil, openBrowser: openBrowser) : nil)
+@@ -2068,6 +2079,7 @@ struct AssistantTurnView: View {
+                                     switch block {
+                                     case .text:
+                                         BlockView(block: block, live: false).equatable()
++                                            .modifier(BotReplySurface(enabled: ownChat))
+                                             .padding(.top, index == firstWords ? 0 : type.lineSpacing)
+                                     case .tool(let call) where pictures.contains(call.id): ImageGenCard(call: call, live: false)
+                                     case .tool(let call):
+@@ -2084,6 +2096,7 @@ struct AssistantTurnView: View {
+                                 } else {
+                                     BlockView(block: block, live: isLive(index), closing: finished).equatable()
+                                         .environment(\.fileMentions, finished ? mentions : [:])
++                                        .modifier(BotReplySurface(enabled: ownChat && Self.isText(block)))
+                                         .padding(.top, index == firstWords || !Self.isText(block) ? 0 : type.lineSpacing)
+                                 }
+                             }
+@@ -2440,6 +2453,22 @@ private struct ChangeCapsule: View {
+     }
+ }
+ 
++private struct BotReplySurface: ViewModifier {
++    @Environment(\.colorScheme) private var scheme
++    @Environment(\.dynamicTypeSize) private var type
++    let enabled: Bool
++
++    func body(content: Content) -> some View {
++        if enabled {
++            content.padding(.horizontal, 14).padding(.vertical, 10)
++                .background(scheme == .dark ? Color(white: 0.14) : Color(white: 0.94),
++                            in: RoundedRectangle(cornerRadius: 21, style: .continuous))
++                .padding(.trailing, type.isAccessibilitySize ? 0 : 32)
++                .frame(maxWidth: .infinity, alignment: .leading)
++        } else { content }
++    }
++}
++
+ private struct BlockView: View, Equatable {
+     let block: AssistantBlock
+     let live: Bool
+diff --git a/app/DshIOS/Views/TurnTail.swift b/app/DshIOS/Views/TurnTail.swift
+index cdb98e8..dd1f3c8 100644
+--- a/app/DshIOS/Views/TurnTail.swift
++++ b/app/DshIOS/Views/TurnTail.swift
+@@ -254,6 +254,7 @@ struct PlanCard: View {
+ /// has QuickLook and sharing: the Host's "open with default app" would need a process the phone
+ /// cannot start.
+ struct DeliverableCards: View {
++    @Environment(\.botComposer) private var botChat
+     let files: [Deliverable]
+     @Environment(\.fileLinkScope) private var scope
+     @State private var showAll = false
+@@ -274,7 +275,18 @@ struct DeliverableCards: View {
+                 .frame(maxWidth: 400, alignment: .leading)
+             }
+             ForEach(shown.filter { !FileRenderer.isPicture($0.path) }, id: \.path) { file in
+-                Button { preview = file } label: { row(file) }
++                Button { preview = file } label: {
++                    let url = URL(fileURLWithPath: file.path)
++                    if case .bot? = botChat, ["mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) {
++                        RoundedRectangle(cornerRadius: 17, style: .continuous)
++                            .fill(Color.black).aspectRatio(1.4, contentMode: .fit)
++                            .overlay {
++                                Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
++                            }
++                            .frame(maxWidth: 286)
++                            .accessibilityLabel(Text("预览视频 \(url.lastPathComponent)"))
++                    } else { row(file) }
++                }
+                     .buttonStyle(.plain)
+                     .disabled(scope == nil)
+             }
+diff --git a/app/project.yml b/app/project.yml
+index a9dc30f..e12974d 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -30,7 +30,7 @@ settings:
+     # Changing it sends the TestFlight public beta back through review: a beta build bumps the build number.
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "102"
++    CURRENT_PROJECT_VERSION: "103"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index fb03790..682f88b 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -43,6 +43,6 @@ ditto --norsrc "$app" "$stage/Payload/DshIOSGlobal.app"
+ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 102
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 103
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+ echo "$root/XingXian-Pro-v10-unsigned.ipa"

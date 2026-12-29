@@ -13,7 +13,9 @@ tar -xzf "$work/base.tar.gz" -C "$work"
 cd "$work/XingXian-Pro-v9-final"
 unzip -oq "$base/anget/Anget-V10-B101-delta.zip"
 unzip -oq "$base/anget/Anget-Elyra-B102.zip"
-grep -q 'CURRENT_PROJECT_VERSION: "102"' app/project.yml
+patch -f -F 0 -p1 < "$base/anget/BotStudio-103.patch"
+swiftc -frontend -parse app/DshIOS/Views/{BotChatView,BotRoomView,ComposerView,ConversationView,TurnTail}.swift
+grep -q 'CURRENT_PROJECT_VERSION: "103"' app/project.yml
 bash -n build-xingxian.sh
 test -s app/DshIOS/MiniApps/MiniAppExamples/anget-list/App.jsx
 echo "Source: $PWD"
