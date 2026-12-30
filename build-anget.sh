@@ -23,12 +23,14 @@ patch -f -F 0 -p1 < "$base/anget/Video108.patch"
 patch -f -F 0 -p1 < "$base/anget/Glow109.patch"
 patch -f -F 0 -p1 < "$base/anget/Weather110.patch"
 patch -f -F 0 -p1 < "$base/anget/Chat111.patch"
+patch -f -F 0 -p1 < "$base/anget/Online112.patch"
+swiftc -frontend -parse app/DshIOS/Call/CallScreen.swift app/DshIOS/DshIOSApp.swift app/Shared/CallActivity.swift
 swiftc -frontend -parse app/DshIOS/Views/{BotViews,Theme,Personal110}.swift app/Shared/DshActivity.swift
 swiftc -frontend -parse app/DshIOS/Views/Weather110.swift app/DshIOS/Models/{BotModel,ComposerModel}.swift app/DshIOS/Call/VoiceCall.swift app/LiveActivity/CallLiveActivity.swift
 swiftc -frontend -parse app/DshIOS/Views/{CloudMusic105,Media105,Routes105,ModelSettingsView,Anget,ExploreTabView,MarkdownView,VoiceSettings}.swift app/DshIOS/{Call/VoiceCallSettings,MiniApps/MiniAppScreen,Models/VoiceInput,Models/DeepSeekSpeech}.swift
 swiftc -frontend -parse app/DshIOS/Views/{Omni104,OmniWire,MainView,StarCompanion,StarMedia}.swift app/DshIOS/PhoneControl/AngetActions.swift app/LiveActivity/DshLiveActivity.swift app/DshIOS/LiveActivityController.swift
 swiftc -frontend -parse app/DshIOS/Views/{BotChatView,BotRoomView,ComposerView,ConversationView,TurnTail}.swift
-grep -q 'CURRENT_PROJECT_VERSION: "111"' app/project.yml
+grep -q 'CURRENT_PROJECT_VERSION: "112"' app/project.yml
 bash -n build-xingxian.sh
 test -s app/DshIOS/MiniApps/MiniAppExamples/anget-list/App.jsx
 echo "Source: $PWD"
