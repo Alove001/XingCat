@@ -1,0 +1,793 @@
+diff --git a/app/Companion/mio-full.html b/app/Companion/mio-full.html
+index cf3e0ce..858c01e 100644
+--- a/app/Companion/mio-full.html
++++ b/app/Companion/mio-full.html
+@@ -193,3 +193,6 @@ function avatarPreview(url){if(!/^https:\/\//.test(url))throw Error('图片地
+ $('genout').replaceChildren(image,button('使用在线形象（链接可能过期）',()=>{localStorage.setItem('xingxian_avatar',url);applyAvatar();applyBgs()}))}
+-function applyAvatar(){const a=localStorage.getItem('xingxian_avatar');if(a){person.src=a;$('callbg').src=a;const v=$('homevid');if(v)v.style.display='none'}}
++function applyAvatar(){const a=localStorage.getItem('xingxian_avatar');if(a){person.src=a;$('callbg').src=a;const v=$('homevid');if(v)v.style.display='none'}else{person.src=$('callbg').src=defaultAvatar;$('homevid').style.display=''}}
++let bgVersion=0;
++function syncHome105(){applyAvatar();applyBgs().catch(()=>{});cityPhoto()}
++window.addEventListener('storage',e=>{if(e.key==='xingxian_avatar'||e.key==='xx_bg_update'||e.key?.startsWith('cat.city.'))syncHome105()})
+ async function genAvatar(){if(!key()){alert('先填千问密钥');return}$('genout').textContent='生成中…';
+@@ -230,9 +233,9 @@ async function idbSet(k,v){const db=await idb();return new Promise((res,rej)=>{c
+ async function idbGet(k){const db=await idb();return new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
+-async function idbDel(k){const db=await idb();db.transaction('kv','readwrite').objectStore('kv').delete(k)}
+-async function applyBgs(){for(const pg of document.querySelectorAll('.page')){let bg=pg.querySelector('.pagebg');if(!bg){bg=document.createElement('div');bg.className='pagebg';pg.prepend(bg)}
+- const custom=await idbGet('bg_'+pg.id);
++async function idbDel(k){const db=await idb();return new Promise((ok,fail)=>{const t=db.transaction('kv','readwrite');t.oncomplete=ok;t.onabort=fail;t.objectStore('kv').delete(k)})}
++async function applyBgs(){const token=++bgVersion;for(const pg of document.querySelectorAll('.page')){let bg=pg.querySelector('.pagebg');if(!bg){bg=document.createElement('div');bg.className='pagebg';pg.prepend(bg)}
++ const custom=await idbGet('bg_'+pg.id);if(token!==bgVersion)return;const prev=bg.firstElementChild?.src;if(prev?.startsWith('blob:'))URL.revokeObjectURL(prev);
+  if(custom&&custom.blob){const u=URL.createObjectURL(custom.blob);bg.innerHTML=custom.type.startsWith('video')?`<video src="${u}" autoplay muted loop playsinline></video>`:`<img src="${u}">`}
+  else {const img=new Image();img.src=person.src;img.style.filter=SCENES[pg.id]||'';bg.replaceChildren(img)}}}
+-async function uploadBg(e){const f=e.target.files[0];if(!f)return;const pg=$('bgpage').value;await idbSet('bg_'+pg,{blob:f,type:f.type});applyBgs();alert('背景已更新（存本机）')}
+-async function resetBg(){await idbDel('bg_'+$('bgpage').value);applyBgs();alert('已恢复默认场景')}
++async function uploadBg(e){const f=e.target.files[0];if(!f)return;const pg=$('bgpage').value;await idbSet('bg_'+pg,{blob:f,type:f.type});localStorage.setItem('xx_bg_update',String(Date.now()));await applyBgs();alert('背景已更新（存本机）')}
++async function resetBg(){await idbDel('bg_'+$('bgpage').value);localStorage.setItem('xx_bg_update',String(Date.now()));await applyBgs();alert('已恢复默认场景')}
+ // settings card for bg
+@@ -331,3 +334,3 @@ window.starVisibility=visible=>{
+  if(!visible){leaveCompanion()}
+- else{if(window.embeddedStar&&!weatherSnapshot(currentCity(),900000))loadWeather();initKey().then(()=>{keyState();renderMsgs()});$('homevid').pause()}
++ else{syncHome105();if(window.embeddedStar&&!weatherSnapshot(currentCity(),900000))loadWeather();initKey().then(()=>{keyState();renderMsgs()});$('homevid').pause()}
+ };
+diff --git a/app/Companion/v7.css b/app/Companion/v7.css
+index 2781f9b..32cd6eb 100644
+--- a/app/Companion/v7.css
++++ b/app/Companion/v7.css
+@@ -120,3 +120,3 @@ body.typing #chat.on{padding-top:calc(env(safe-area-inset-top) + 56px)}
+ @media(prefers-color-scheme:light){#top #weather,#top #wtemp,#top #wcond,#top .wglass{color:#211d36!important}}
+-#top #weather #wbg{object-fit:contain!important;object-position:center;opacity:.83;filter:brightness(.74)}
++#home #top{overflow:hidden}#home #top>#wbg{display:block;object-fit:cover!important;object-position:50% 44%;opacity:.88;filter:brightness(.65)}#top>#wbg[hidden],#top>#wbg:not([src]){display:none!important}#top:has(#wbg[src]) :is(#wcity,#wcond,#wtemp,#time,button){color:white!important;text-shadow:0 1px 4px #111}
+ #top .wglass{background:linear-gradient(90deg,#17131eaa,transparent)!important;text-shadow:0 1px 4px #111}
+diff --git a/app/Companion/v7.js b/app/Companion/v7.js
+index 5ed5876..871f04a 100644
+--- a/app/Companion/v7.js
++++ b/app/Companion/v7.js
+@@ -516,3 +516,3 @@ window.addEventListener('DOMContentLoaded',()=>{
+  panel.append($('float'),$('stats'),actions,call);
+- const weather=$('weather');top.prepend(weather);
++ const weather=$('weather');top.prepend(weather);top.prepend($('wbg'));
+  const file=document.createElement('input');file.type='file';file.accept='image/*';file.hidden=true;
+diff --git a/app/DshIOS/Call/VoiceCallSettings.swift b/app/DshIOS/Call/VoiceCallSettings.swift
+index 935c631..f2d9cca 100644
+--- a/app/DshIOS/Call/VoiceCallSettings.swift
++++ b/app/DshIOS/Call/VoiceCallSettings.swift
+@@ -17,2 +17,6 @@ struct VoiceCallSettingsPage: View {
+         List {
++            Section("实时语音与视频") {
++                NavigationLink { OmniSettings() } label:{Label("千问 Omni · 陪伴与 Bot",systemImage:"video.fill")}
++                Text("Bot 单聊点电话，选千问语音或视频。下方为原有火山语音线路。").font(.footnote)
++            }
+             Section {
+diff --git a/app/DshIOS/MiniApps/MiniAppScreen.swift b/app/DshIOS/MiniApps/MiniAppScreen.swift
+index 41cda31..ab6b991 100644
+--- a/app/DshIOS/MiniApps/MiniAppScreen.swift
++++ b/app/DshIOS/MiniApps/MiniAppScreen.swift
+@@ -711,2 +711,9 @@ private struct MiniAppWebView: UIViewRepresentable {
+             decisionHandler(.cancel)
++            if action.navigationType == .linkActivated,Route105.parse(url) != nil {
++                Task { @MainActor in
++                    guard await GuardianPrompt.ask("打开影音需要监护人确认") else{return}
++                    MiniAppPresenter.close { Shelf105.shared.suggest(url,source:"Mini App") }
++                }
++                return
++            }
+             if url.scheme == "http" || url.scheme == "https" { InAppSafari.open(url) } else { UIApplication.shared.open(url) }
+diff --git a/app/DshIOS/Models/DeepSeekSpeech.swift b/app/DshIOS/Models/DeepSeekSpeech.swift
+index 01f9fbf..ad6bc29 100644
+--- a/app/DshIOS/Models/DeepSeekSpeech.swift
++++ b/app/DshIOS/Models/DeepSeekSpeech.swift
+@@ -184,2 +184,4 @@ enum DeepSeekSpeechError: LocalizedError {
+ final class DeepSeekTranscriber: SpeechTranscriber {
++    private let qwen:Bool
++    init(qwen:Bool=false){self.qwen=qwen}
+     private let mic = MicCapture()
+@@ -203,3 +205,7 @@ final class DeepSeekTranscriber: SpeechTranscriber {
+         let wav = DeepSeekSpeech.wave(pcm: recording.data, sampleRate: 16_000)
+-        let upload = Task { try await DeepSeekSpeech.transcribe(wav: wav) }
++        let useQwen=qwen
++        let upload = Task { () throws -> String in
++            if useQwen {return try await Qwen105.recognize(wav)}
++            return try await DeepSeekSpeech.transcribe(wav: wav)
++        }
+         self.upload = upload
+diff --git a/app/DshIOS/Models/VoiceInput.swift b/app/DshIOS/Models/VoiceInput.swift
+index 905482f..e2b0005 100644
+--- a/app/DshIOS/Models/VoiceInput.swift
++++ b/app/DshIOS/Models/VoiceInput.swift
+@@ -69,2 +69,3 @@ final class VoiceInput {
+         #endif
++        if UserDefaults.standard.bool(forKey:"asr105"){return DeepSeekTranscriber(qwen:true)}
+         switch VoicePreferences.shared.source {
+@@ -84,2 +85,3 @@ final class VoiceInput {
+         #endif
++        if UserDefaults.standard.bool(forKey:"asr105"){return !((try? XXVault.read()) ?? "").isEmpty}
+         return VoicePreferences.shared.source == .deepseek || VolcSpeech.shared.configured
+diff --git a/app/DshIOS/Views/Anget.swift b/app/DshIOS/Views/Anget.swift
+index a0c9037..fab1b0e 100644
+--- a/app/DshIOS/Views/Anget.swift
++++ b/app/DshIOS/Views/Anget.swift
+@@ -69,3 +69,3 @@ struct CatAppearance: View {
+             }
+-        }.navigationTitle("皮肤与陪伴")
++        }.navigationTitle("皮肤与陪伴").safeAreaPadding(.bottom, 72)
+         .task(id:photo) {
+@@ -248,3 +248,9 @@ struct CatCatalog:View {
+                 } else {
+-                    let stations=try await fetch("https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&order=clickcount&reverse=true&limit=50&name="+q,[Radio].self)
++                    var stations=[Radio]()
++                    for mirror in ["de1","at1","nl1"] {
++                        try Task.checkCancellation()
++                        if let batch=try? await fetch("https://"+mirror+".api.radio-browser.info/json/stations/search?hidebroken=true&order=clickcount&reverse=true&limit=50&name="+q,[Radio].self) {
++                            stations=batch;break
++                        }
++                    }
+                     list=stations.compactMap { station in
+@@ -264,3 +270,8 @@ struct CatAccounts:View {
+         List {
+-            Section("官方网页") {
++            Section("生图 · 订阅授权") {
++                ForEach(ImageGenProvider.offered(ImageGenProvider.subscriptions)) { item in
++                    NavigationLink {ImageGenSubscriptionPage(provider:item)} label:{Label(item.listTitle,systemImage:"photo.on.rectangle")}
++                }
++            }
++            Section("官方账号 · 在应用内登录") {
+                 ForEach(services.indices,id:\.self) { i in
+@@ -271,4 +282,9 @@ struct CatAccounts:View {
+             }
+-            Text("网页账号仅供官方页面使用。部分服务限制嵌入登录，无法登录时可在模型提供商中配置 API。星弦不提取网页凭证。").font(.footnote)
+-            NavigationLink("配置模型提供商") { ModelProvidersPage() }
++            Text("网页会话保存在本机，请在对应网站退出。网页账号仅供官方页面使用。部分服务限制嵌入登录，无法登录时可在模型提供商中配置 API。星弦不提取网页凭证。").font(.footnote)
++            Section("星弦模型接口"){
++                NavigationLink("语音与视频 · 千问 Omni"){OmniSettings()}
++                NavigationLink("图片生成与视觉服务"){ImageGenSettingsPage()}
++                NavigationLink("文字与图片对话 · API Key"){ModelProvidersPage()}
++            }
++
+         }.modifier(CatGlass()).navigationTitle("模型服务")
+@@ -280,3 +296,3 @@ private struct CatSite:UIViewRepresentable {
+         let config=WKWebViewConfiguration()
+-        config.websiteDataStore = .nonPersistent()
++        config.websiteDataStore = .default()
+         let web=WKWebView(frame:.zero,configuration:config)
+diff --git a/app/DshIOS/Views/ExploreTabView.swift b/app/DshIOS/Views/ExploreTabView.swift
+index 5b69e59..1878077 100644
+--- a/app/DshIOS/Views/ExploreTabView.swift
++++ b/app/DshIOS/Views/ExploreTabView.swift
+@@ -34,2 +34,4 @@ struct ExploreTabView: View {
+                 Section("Anget") {
++                    NavigationLink { OmniSettings() } label:{Label("千问语音与视频",systemImage:"video.fill")}
++                    NavigationLink { CatAccounts() } label:{Label("模型与官方账号",systemImage:"person.2")}
+                     NavigationLink { ElyraView() } label: { Label("Elyra 互联",systemImage:"laptopcomputer.and.iphone") }
+diff --git a/app/DshIOS/Views/MainView.swift b/app/DshIOS/Views/MainView.swift
+index 6a7502e..759f581 100644
+--- a/app/DshIOS/Views/MainView.swift
++++ b/app/DshIOS/Views/MainView.swift
+@@ -1262,2 +1262,5 @@ struct MainView: View {
+         }
++        .onReceive(NotificationCenter.default.publisher(for:Shelf105.arrival)){_ in
++            tab = .media
++        }
+         .onReceive(NotificationCenter.default.publisher(for: .xxWebAudio)) { _ in
+diff --git a/app/DshIOS/Views/MarkdownView.swift b/app/DshIOS/Views/MarkdownView.swift
+index 5183818..01664f5 100644
+--- a/app/DshIOS/Views/MarkdownView.swift
++++ b/app/DshIOS/Views/MarkdownView.swift
+@@ -407,2 +407,3 @@ extension EnvironmentValues {
+ struct LinkOpening: ViewModifier {
++    @Environment(\.botComposer) private var bot105
+     @Environment(\.fileLinkScope) private var scope
+@@ -419,3 +420,7 @@ struct LinkOpening: ViewModifier {
+                     // Minor mode: a page outside the app waits for the guardian.
+-                    Task { if await GuardianPrompt.ask("未成年人模式下，打开网页链接要监护人输入密码。") { open(url) } }
++                    Task { if await GuardianPrompt.ask("未成年人模式下，打开网页链接要监护人输入密码。") {
++                        if Route105.parse(url) != nil {
++                            Shelf105.shared.suggest(url,source:bot105 == nil ? "Anget":"Bot")
++                        } else {open(url)}
++                    } }
+                 case .app(let id): MiniAppPresenter.open(id)
+diff --git a/app/DshIOS/Views/Media105.swift b/app/DshIOS/Views/Media105.swift
+new file mode 100644
+index 0000000..2fa57a5
+--- /dev/null
++++ b/app/DshIOS/Views/Media105.swift
+@@ -0,0 +1,124 @@
++import SwiftUI
++import Combine
++
++struct Pick105:Identifiable,Codable {
++    let url:URL
++    let origin:String
++    let name:String
++    let date:Date
++    var id:String {url.absoluteString}
++    init(_ url:URL,origin:String,name:String?=nil){
++        self.url=url;self.origin=origin;date=Date()
++        let tail=url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent
++        self.name=name ?? (tail.isEmpty ? (url.host ?? "影音"):tail)
++    }
++}
++@MainActor final class Shelf105:ObservableObject {
++    static let shared=Shelf105()
++    static let arrival=Notification.Name("XingCat.Media105")
++    @Published var picks=[Pick105]()
++    @Published var recent:[StarSource]=(try? JSONDecoder().decode([StarSource].self,from:UserDefaults.standard.data(forKey:"recent105") ?? Data())) ?? []
++    @Published var sites=[Pick105]()
++    @Published var page=0
++    @Published var sheet:Pick105?
++    func record(_ source:StarSource){
++        recent.removeAll{$0.id==source.id || $0.url==source.url}
++        recent.insert(source,at:0);recent=Array(recent.prefix(60));save()
++    }
++    func save(){
++        let safe=recent.filter{!$0.local && $0.url.query==nil && $0.url.fragment==nil}
++        UserDefaults.standard.set(try? JSONEncoder().encode(safe),forKey:"recent105")
++    }
++    func suggest(_ url:URL,source:String){
++        guard Route105.parse(url) != nil else{return}
++        picks.removeAll{$0.url==url};picks.insert(Pick105(url,origin:source),at:0)
++        picks=Array(picks.prefix(40));page=0
++        NotificationCenter.default.post(name:Self.arrival,object:nil)
++    }
++    func open(_ pick:Pick105,player:StarPlayer){
++        guard let route=Route105.parse(pick.url) else{return}
++        if route == .youtube || route == .playlist {
++            if route == .youtube {
++                player.interruptForVoice()
++                sites.removeAll{$0.url==pick.url};sites.insert(pick,at:0);sites=Array(sites.prefix(30))
++            }
++            sheet=pick
++        } else {
++            player.play(player.sources.first{$0.url==pick.url} ?? StarSource(name:pick.name,kind:route == .audio ? .music:.video,url:pick.url))
++        }
++    }
++}
++struct MediaShelf105:View {
++    @ObservedObject var player:StarPlayer
++    @ObservedObject private var shelf=Shelf105.shared
++    @State private var draft=""
++    @State private var warning=""
++    private var history:[StarSource] {
++        var seen=Set<URL>()
++        return (shelf.recent+player.sources.filter{$0.lastPlay != nil}).map{ old in
++            player.sources.first{$0.id==old.id} ?? old
++        }.sorted{($0.lastPlay ?? .distantPast)>($1.lastPlay ?? .distantPast)}.filter{seen.insert($0.url).inserted}
++    }
++    var body:some View {
++        Section {
++            VStack(alignment:.leading,spacing:12){
++                Label("一起看 · 一起听",systemImage:"play.rectangle.on.rectangle.fill").font(.headline)
++                HStack {
++                    TextField("YouTube、歌单或媒体直链",text:$draft)
++                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
++                    Button {route()} label:{Image(systemName:"arrow.right.circle.fill").font(.title).frame(width:44,height:44)}.buttonStyle(.borderless).accessibilityLabel("打开链接")
++                }.padding(.leading,12).background(.thinMaterial,in:Capsule())
++                if !warning.isEmpty {Text(warning).font(.footnote)}
++            }.padding(14).background(LinearGradient(colors:[.indigo.opacity(0.25),.pink.opacity(0.13)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
++            Picker("内容",selection:$shelf.page){
++                Text("推荐").tag(0);Text("播放历史").tag(1);Text("网页").tag(2)
++            }.pickerStyle(.segmented)
++            if shelf.page==1 {
++                if history.isEmpty {Text("开始播放后，这里会显示最近记录。").foregroundStyle(.secondary)}
++                ForEach(history,id:\.url){item in
++                    Button {player.play(item)} label:{
++                        HStack {
++                            Image(systemName:item.kind.symbol)
++                            VStack(alignment:.leading){Text(verbatim:item.name).lineLimit(1)
++                                if let when=item.lastPlay {Text(when,style:.relative).font(.caption).foregroundStyle(.secondary)}
++                            }
++                            Spacer()
++                            Image(systemName:"play.circle.fill")
++                        }.frame(minHeight:44)
++                    }
++                }
++                if !history.isEmpty {Button("清除播放历史",role:.destructive){player.clearHistory105()}}
++            } else {
++                let rows=shelf.page==0 ? shelf.picks:shelf.sites
++                if rows.isEmpty {Text(shelf.page==0 ? "在 Bot、AI 会话或小应用里点开媒体链接，推荐会出现在这里。" : "这里仅记录本次使用中打开的 YouTube 网页。").font(.subheadline).foregroundStyle(.secondary)}
++                ForEach(rows){pick in
++                    Button {shelf.open(pick,player:player)} label:{
++                        HStack(spacing:12){
++                            Image(systemName:Route105.parse(pick.url) == .youtube ? "play.rectangle.fill":"waveform.circle.fill").font(.title2)
++                            VStack(alignment:.leading){
++                                Text(verbatim:pick.name).lineLimit(2)
++                                Text(verbatim:pick.origin+" · "+(pick.url.host ?? "")).font(.caption).foregroundStyle(.secondary)
++                            }
++                            Spacer();Image(systemName:"chevron.right").font(.caption)
++                        }.frame(minHeight:48)
++                    }.swipeActions{Button("移除",role:.destructive){
++                        if shelf.page==0 {shelf.picks.removeAll{$0.id==pick.id}} else {shelf.sites.removeAll{$0.id==pick.id}}
++                    }}
++                }
++            }
++        }.sheet(item:$shelf.sheet){ item in
++            NavigationStack {
++                Group {
++                    if Route105.parse(item.url) == .youtube {MusicWeb104(address:item.url)}
++                    else {MusicPortal104(player:player,initial:item.url.absoluteString)}
++                }.toolbar{Button("关闭"){shelf.sheet=nil}}
++            }
++        }
++    }
++    private func route(){
++        let s=draft.trimmingCharacters(in:.whitespacesAndNewlines)
++        let input=s.hasPrefix("youtube.com/") || s.hasPrefix("youtu.be/") || s.hasPrefix("www.youtube.com/") || s.hasPrefix("music.youtube.com/") ? "https://"+s:s
++        guard let url=URL(string:input),Route105.parse(url) != nil else {warning="请提供 HTTPS 音视频文件、M3U、HLS 或 YouTube 链接";return}
++        warning="";draft="";shelf.open(Pick105(url,origin:"手动打开"),player:player)
++    }
++}
+diff --git a/app/DshIOS/Views/ModelSettingsView.swift b/app/DshIOS/Views/ModelSettingsView.swift
+index 0099e2a..bd4f8f3 100644
+--- a/app/DshIOS/Views/ModelSettingsView.swift
++++ b/app/DshIOS/Views/ModelSettingsView.swift
+@@ -14,2 +14,3 @@ struct ModelSettingsPage: View {
+     @State private var catalogDefaultPermission = ""
++    @AppStorage("asr105") private var qwenASR=false
+     @State private var confirmingFullAccess = false
+@@ -32,2 +33,4 @@ struct ModelSettingsPage: View {
+                 DeepSeekKeyRow()
++                NavigationLink { CatAccounts() } label: { row("GPT、Grok、Gemini、Claude 账号","person.2") }
++                NavigationLink { OmniSettings() } label: { row("千问 · 语音与视频","video.fill") }
+                 NavigationLink { ModelProvidersPage() } label: { row("多模型接口与 API Key", "key") }
+@@ -36,3 +39,3 @@ struct ModelSettingsPage: View {
+             } footer: {
+-                Text("几种方式相互独立，配置任意一种就能开始对话。")
++                Text("网页会话与 Bot 独立。Bot 对话请配置多模型接口并选择默认模型。")
+             }
+@@ -64,3 +67,3 @@ struct ModelSettingsPage: View {
+                 NavigationLink { VoiceInputSettingsPage() } label: {
+-                    row("语音输入", "mic", VoicePreferences.shared.source == .volcengine && !VolcSpeech.shared.configured ? String(localized: "未设置") : VoiceService.current(VoicePreferences.shared.source).title)
++                    row("语音输入", "mic", qwenASR ? "千问 ASR" : VoicePreferences.shared.source == .volcengine && !VolcSpeech.shared.configured ? String(localized: "未设置") : VoiceService.current(VoicePreferences.shared.source).title)
+                 }
+@@ -70,3 +73,3 @@ struct ModelSettingsPage: View {
+                 NavigationLink { VoiceCallSettingsPage() } label: {
+-                    row("语音通话", "waveform", VolcSpeech.shared.configured ? CallVoice.chosen.name : String(localized: "未设置"))
++                    row("火山语音通话", "waveform", VolcSpeech.shared.configured ? CallVoice.chosen.name : String(localized: "未设置"))
+                 }
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+index 48e3d7d..070a734 100644
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -6,4 +6,6 @@ import CoreImage
+ struct OmniSettings: View {
++    @StateObject private var probe=OmniLine()
++    @AppStorage("omni.region") var region="cn-beijing"
+     @AppStorage("omni.workspace") var workspace = ""
+-    @AppStorage("omni.model") var model = "qwen3-omni-flash-realtime"
++    @AppStorage("omni.model") var model = "qwen3-omni-flash-realtime-2025-09-15"
+     @AppStorage("omni.voice") var voice = "Cherry"
+@@ -14,3 +16,3 @@ struct OmniSettings: View {
+         Form {
+-            Section("弥音与 Bot 共用 · 北京地域") {
++            Section("弥音与 Bot 共用") {
+                 SecureField("百炼 API Key",text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
+@@ -26,10 +28,24 @@ struct OmniSettings: View {
+             Section("实时通话 · 自动保存") {
+-                TextField("业务空间 ID（旧版北京地址可留空）",text:$workspace)
++                Picker("百炼地域",selection:$region){
++                    Text("北京").tag("cn-beijing")
++                    Text("新加坡").tag("ap-southeast-1")
++                }
++                Menu("选择模型和推荐音色"){
++                    Button("Qwen 3.8 Flash · Tina"){model="qwen3.8-omni-flash-realtime";voice="Tina"}
++                    Button("Qwen 3.5 Flash · Tina"){model="qwen3.5-omni-flash-realtime";voice="Tina"}
++                    Button("Qwen 3 Flash · Cherry"){model="qwen3-omni-flash-realtime-2025-09-15";voice="Cherry"}
++                }
++                TextField("业务空间 ID（使用旧地址可留空）",text:$workspace)
+                 LabeledContent("模型"){TextField("模型",text:$model)}
+                 LabeledContent("音色"){TextField("音色",text:$voice)}
+-                Button("恢复通话默认值"){model="qwen3-omni-flash-realtime";voice="Cherry"}
++                Button("恢复通话默认值"){model="qwen3-omni-flash-realtime-2025-09-15";voice="Cherry"}
+             }.textInputAutocapitalization(.never).autocorrectionDisabled()
++            Section("验证已保存的配置"){
++                Button(probe.busy ? "测试中…":"测试千问连接"){Task{await probe.begin(OmniTarget(name:"连接测试",video:false),probe:true)}}.disabled(probe.busy || !key.isEmpty)
++                Text(probe.state=="准备通话" ? "仅建立模型会话，不打开相机或麦克风。修改密钥请先保存。" : probe.state).font(.footnote)
++            }
+             Text("使用支持 Omni 实时模型的百炼密钥。与弥音文字、生图共用，更换前请保留旧密钥。通话向百炼传输音频，视频另发送约每秒一帧，按服务商计费。Bot 仅传名称和角色，不同步聊天历史。")
+         }.navigationTitle("千问语音与视频")
+-        .onAppear{status=((try? XXVault.read()) ?? "").isEmpty ? "尚未配置":"已配置，密钥不回显"}
++        .onDisappear{probe.finish()}
++        .onAppear{if model=="qwen3-omni-flash-realtime"{model="qwen3-omni-flash-realtime-2025-09-15"};status=((try? XXVault.read()) ?? "").isEmpty ? "尚未配置":"已配置，密钥不回显"}
+         .confirmationDialog("同时清除弥音密钥？",isPresented:$remove){
+@@ -46,2 +62,20 @@ private final class OmniFrames:NSObject,AVCaptureVideoDataOutputSampleBufferDele
+     var send:((Data)->Void)?
++    private let gate=NSLock()
++    private var epoch=0
++    func token()->Int { gate.lock(); defer { gate.unlock() }; return epoch }
++    func halt(){
++        gate.lock(); epoch+=1; gate.unlock()
++        queue.async { [self] in
++            send=nil
++            if session.isRunning { session.stopRunning() }
++        }
++    }
++    func begin(_ token:Int, send:@escaping (Data)->Void){
++        queue.async { [self] in
++            gate.lock(); let current=epoch; gate.unlock()
++            guard current==token else { return }
++            self.send=send
++            if !session.isRunning { session.startRunning() }
++        }
++    }
+     func setup(_ position:AVCaptureDevice.Position) throws {
+@@ -94,2 +128,3 @@ private struct OmniPreview:UIViewRepresentable {
+     private let engine=AVAudioEngine(), speaker=AVAudioPlayerNode()
++    private static let network=URLSession(configuration:.ephemeral,delegate:XXNoRedirect(),delegateQueue:nil)
+     private var socket:URLSessionWebSocketTask?
+@@ -106,3 +141,3 @@ private struct OmniPreview:UIViewRepresentable {
+         if speaker.engine != nil {speaker.stop()}
+-        frames.queue.async { [frames] in frames.session.stopRunning() }
++        frames.halt()
+         preview=false
+@@ -115,5 +150,5 @@ private struct OmniPreview:UIViewRepresentable {
+     }
+-    func begin(_ target:OmniTarget) async {
++    func begin(_ target:OmniTarget,probe:Bool=false) async {
+         guard !busy else{return}
+-        guard !CallCenter.shared.active else {state="请先结束已有语音通话";return}
++        guard probe || !CallCenter.shared.active else {state="请先结束已有语音通话";return}
+         let id=UUID();generation=id;busy=true;state="正在连接千问…";words="";heard=false;muted=false;front=true;interrupted=false;pending=0
+@@ -121,10 +156,14 @@ private struct OmniPreview:UIViewRepresentable {
+         let ws=defaults.string(forKey:"omni.workspace") ?? ""
+-        let model=defaults.string(forKey:"omni.model") ?? "qwen3-omni-flash-realtime"
+-        let voice=defaults.string(forKey:"omni.voice") ?? "Cherry"
++        var model=(defaults.string(forKey:"omni.model") ?? "qwen3-omni-flash-realtime-2025-09-15").trimmingCharacters(in:.whitespacesAndNewlines)
++        if model=="qwen3-omni-flash-realtime"{model="qwen3-omni-flash-realtime-2025-09-15"}
++        let voice=(defaults.string(forKey:"omni.voice") ?? "Cherry").trimmingCharacters(in:.whitespacesAndNewlines)
+         guard let key=try? XXVault.read(),!key.isEmpty, !voice.isEmpty,
+-              ws.isEmpty || ws.range(of:"^[a-zA-Z0-9-]{1,63}$",options:.regularExpression) != nil,
+               model.range(of:"^qwen[a-zA-Z0-9.-]*omni[a-zA-Z0-9.-]*realtime[a-zA-Z0-9.-]*$",options:.regularExpression) != nil
+-        else {finish("请检查千问密钥、业务空间和实时模型");return}
+-        let host=ws.isEmpty ? "dashscope.aliyuncs.com":ws+".cn-beijing.maas.aliyuncs.com"
++        else {finish("请先保存百炼密钥，并检查实时模型和音色");return}
++        guard !key.hasPrefix("sk-sp-") else{finish("请换用支持实时通话的百炼按量密钥");return}
++        let host:String
++        do {host=try Endpoint105.host(ws,defaults.string(forKey:"omni.region") ?? "cn-beijing",model:model)}
++        catch {finish(error.localizedDescription);return}
+         guard let url=URL(string:"wss://"+host+"/api-ws/v1/realtime?model="+model) else {finish("地址错误");return}
++        if !probe {
+         let mic=await AVCaptureDevice.requestAccess(for:.audio)
+@@ -139,6 +178,7 @@ private struct OmniPreview:UIViewRepresentable {
+         NotificationCenter.default.post(name:.xxWebAudio,object:nil)
++        }
+         var req=URLRequest(url:url,timeoutInterval:20)
+         req.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")
+-        let s=URLSession.shared.webSocketTask(with:req)
+-        socket=s;s.resume()
++        let s=Self.network.webSocketTask(with:req)
++        socket=s;state="正在连接 "+model;s.resume()
+         Task { [weak self] in
+@@ -156,5 +196,11 @@ private struct OmniPreview:UIViewRepresentable {
+                 case "session.created":
++                    state="正在验证音色与会话配置"
+                     post(OmniWire.config(model:model,voice:voice,target:target))
+                 case "session.updated" where !live:
+-                    try activate(id,target.video); live=true;state="正在聆听"
++                    if probe {finish("连接成功 · "+model+" · "+voice);return}
++                    do {try activate(id,target.video)} catch {
++                        let ns=error as NSError
++                        finish("千问已连接，设备启动失败 · "+ns.domain+" "+String(ns.code));return
++                    }
++                    live=true;state="正在聆听"
+                 case "input_audio_buffer.speech_started":
+@@ -178,3 +224,5 @@ private struct OmniPreview:UIViewRepresentable {
+             }
+-        } catch {if id==generation {finish("连接或音视频启动失败，请检查权限、网络和百炼配置")}}
++        } catch {if id==generation {let code=(s.response as? HTTPURLResponse)?.statusCode ?? 0
++            if code>101 {finish("HTTP "+String(code)+" · "+Endpoint105.reason(code))}
++            else {finish("连接中断 · "+String((error as NSError).code)+" · 请检查网络、地域及业务空间 ID")}}}
+     }
+@@ -195,3 +243,3 @@ private struct OmniPreview:UIViewRepresentable {
+         let session=AVAudioSession.sharedInstance()
+-        try session.setCategory(.playAndRecord,mode:.videoChat,options:[.defaultToSpeaker,.allowBluetooth])
++        try session.setCategory(.playAndRecord,mode:.videoChat,options:[.defaultToSpeaker,.allowBluetoothHFP])
+         try session.setActive(true);active=true
+@@ -199,6 +247,8 @@ private struct OmniPreview:UIViewRepresentable {
+         if speaker.engine==nil {engine.attach(speaker)}
+-        try input.setVoiceProcessingEnabled(true)
++        try? input.setVoiceProcessingEnabled(true)
+         engine.connect(speaker,to:engine.mainMixerNode,format:output)
+-        let source=input.outputFormat(forBus:0)
+-        guard source.sampleRate>0,let pcm=AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:16000,channels:1,interleaved:false),let converter=AVAudioConverter(from:source,to:pcm) else {throw URLError(.cannotDecodeRawData)}
++        engine.prepare()
++        var source=input.outputFormat(forBus:0)
++        if source.sampleRate<=0 || source.channelCount==0 { source=input.inputFormat(forBus:0) }
++        guard source.sampleRate>0,source.channelCount>0,let pcm=AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:16000,channels:1,interleaved:false),let converter=AVAudioConverter(from:source,to:pcm) else {throw URLError(.cannotDecodeRawData)}
+         input.installTap(onBus:0,bufferSize:2048,format:source){ [weak self] buf,_ in
+@@ -221,3 +271,4 @@ private struct OmniPreview:UIViewRepresentable {
+             try frames.setup(.front)
+-            frames.send={ [weak self] d in
++            let token=frames.token()
++            frames.begin(token){ [weak self] d in
+                 Task { @MainActor in
+@@ -228,3 +279,2 @@ private struct OmniPreview:UIViewRepresentable {
+             preview=true
+-            frames.queue.async { [frames] in frames.session.startRunning() }
+         }
+@@ -256,3 +306,3 @@ struct OmniScreen:View {
+                     Button("千问通话设置"){settings=true}
+-                    Button(target.video ? "接通视频":"接通语音"){Task{await line.begin(target)}}.buttonStyle(.borderedProminent)
++                    Button(target.video ? "接通视频":"接通语音"){Task{await line.begin(target)}}.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(Color(red:0.22,green:0.16,blue:0.42))
+                 }
+@@ -263,3 +313,3 @@ struct OmniScreen:View {
+                     }
+-                    Button {line.finish();dismiss()} label:{Image(systemName:"phone.down.fill").frame(width:64,height:64).background(.red,in:Circle())}.accessibilityLabel("挂断")
++                    Button {line.finish();dismiss()} label:{Image(systemName:"phone.down.fill").frame(width:64,height:64).background(.red,in:Circle())}.accessibilityLabel("挂断").accessibilityAddTraits(.isButton)
+                 }
+@@ -270,3 +320,7 @@ struct OmniScreen:View {
+         .onChange(of:phase){_,p in if p == .background {line.finish("已转入后台，通话结束")}}
+-        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in if line.busy {line.finish("通话被系统中断")}}
++        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){ note in
++            guard line.busy else { return }
++            let raw=note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
++            if raw==AVAudioSession.InterruptionType.began.rawValue { line.finish("通话被系统中断") }
++        }
+     }
+@@ -277,2 +331,3 @@ struct MusicPortal104: View {
+     @ObservedObject var player:StarPlayer
++    var initial=""
+     @AppStorage("music104.feeds") private var feeds=""
+@@ -284,9 +339,16 @@ struct MusicPortal104: View {
+     @State private var website=false
++    @State private var webURL=URL(string:"https://music.youtube.com/")!
+     var body:some View {
+         List {
+-            Button {player.interruptForVoice();website=true} label: {Label("YouTube Music · 官方网页",systemImage:"play.rectangle")}
+-            Section("订阅自己的 HTTPS M3U 歌单") {
++            Button {player.interruptForVoice();webURL=URL(string:"https://music.youtube.com/")!;website=true} label: {Label("YouTube Music · 官方网页",systemImage:"play.rectangle")}
++            Section("YouTube 链接或 HTTPS M3U 歌单") {
+                 TextField("https://…/list.m3u",text:$draft).textInputAutocapitalization(.never).keyboardType(.URL)
+-                Button("订阅并读取"){
++                Button("打开链接或订阅歌单"){
+                     let input=draft.trimmingCharacters(in:.whitespacesAndNewlines)
++                    if let link=URL(string:input),Route105.parse(link) == .youtube {
++                        player.interruptForVoice();webURL=link;website=true;return
++                    }
++                    if let link=URL(string:input),let kind=Route105.parse(link),kind == .audio || kind == .video {
++                        Shelf105.shared.open(Pick105(link,origin:"音乐平台"),player:player);return
++                    }
+                     guard let u=URL(string:input),u.scheme=="https",u.host != nil,u.password==nil,u.user==nil,u.query==nil,u.fragment==nil,!input.contains("\n") else{info="请使用不带凭据的 HTTPS 地址";return}
+@@ -313,4 +375,4 @@ struct MusicPortal104: View {
+             }
+-        }.navigationTitle("音乐平台").sheet(isPresented:$website){
+-            NavigationStack { MusicWeb104().navigationTitle("YouTube Music").navigationBarTitleDisplayMode(.inline).toolbar{Button("关闭"){website=false}} }
++        }.navigationTitle("音乐平台").onAppear{if draft.isEmpty {draft=initial}}.sheet(isPresented:$website){
++            NavigationStack { MusicWeb104(address:webURL).navigationTitle("YouTube Music").navigationBarTitleDisplayMode(.inline).toolbar{Button("关闭"){website=false}} }
+         }.task(id:current){
+@@ -322,6 +384,14 @@ struct MusicPortal104: View {
+                 var data=Data()
++                var chunk=Data()
++                chunk.reserveCapacity(16384)
+                 for try await byte in bytes {
+-                    guard data.count<262144 else {throw URLError(.dataLengthExceedsMaximum)}
+-                    data.append(byte)
++                    chunk.append(byte)
++                    if chunk.count==16384 {
++                        data.append(chunk)
++                        chunk.removeAll(keepingCapacity:true)
++                        guard data.count<=262144 else {throw URLError(.dataLengthExceedsMaximum)}
++                    }
+                 }
++                data.append(chunk)
++                guard data.count<=262144 else {throw URLError(.dataLengthExceedsMaximum)}
+                 try Task.checkCancellation()
+@@ -333,9 +403,16 @@ struct MusicPortal104: View {
+ }
+-private struct MusicWeb104:UIViewRepresentable {
++struct MusicWeb104:UIViewRepresentable {
++    let address:URL
+     class Delegate:NSObject,WKNavigationDelegate {
+         func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void){
++            if action.request.url?.absoluteString=="about:blank" {decisionHandler(.allow);return}
+             guard let url=action.request.url,url.scheme=="https",let host=url.host,
+-                  host=="youtube.com" || host.hasSuffix(".youtube.com") || host=="accounts.google.com" || host=="consent.google.com" else {decisionHandler(.cancel);return}
++                  host=="youtu.be" || host=="youtube.com" || host.hasSuffix(".youtube.com") || host=="accounts.google.com" || host=="consent.google.com" else {decisionHandler(.cancel);return}
++            if action.targetFrame==nil {decisionHandler(.cancel);webView.load(action.request);return}
+             decisionHandler(.allow)
+         }
++        func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error){
++            guard (error as NSError).code != NSURLErrorCancelled else{return}
++            webView.loadHTMLString("<meta name=viewport content='width=device-width'><p>无法加载 YouTube，请检查网络和地区可用性。</p>",baseURL:nil)
++        }
+     }
+@@ -344,6 +421,6 @@ private struct MusicWeb104:UIViewRepresentable {
+         let config=WKWebViewConfiguration();config.allowsInlineMediaPlayback=true
+-        config.websiteDataStore = .nonPersistent()
++        config.websiteDataStore = .default()
+         let web=WKWebView(frame:.zero,configuration:config)
+         web.navigationDelegate=context.coordinator;web.allowsBackForwardNavigationGestures=true
+-        web.load(URLRequest(url:URL(string:"https://music.youtube.com/")!));return web
++        web.load(URLRequest(url:address));return web
+     }
+@@ -351 +428,27 @@ private struct MusicWeb104:UIViewRepresentable {
+ }
++
++enum Qwen105 {
++    static func recognize(_ wav:Data) async throws ->String {
++        let defaults=UserDefaults.standard
++        let host=try Endpoint105.host(defaults.string(forKey:"omni.workspace") ?? "",defaults.string(forKey:"omni.region") ?? "cn-beijing",model:"qwen3-asr-flash")
++        let key=try XXVault.read()
++        guard !key.isEmpty,!key.hasPrefix("sk-sp-") else{throw Issue105("请配置百炼按量密钥")}
++        guard wav.count<=7400000 else{throw Issue105("录音太长，请分段说话")}
++        var request=URLRequest(url:URL(string:"https://"+host+"/compatible-mode/v1/chat/completions")!,timeoutInterval:45)
++        request.httpMethod="POST"
++        request.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")
++        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
++        let audio:[String:Any]=["type":"input_audio","input_audio":["data":"data:audio/wav;base64,"+wav.base64EncodedString()]]
++        let msg:[String:Any]=["role":"user","content":[audio]]
++        request.httpBody=try JSONSerialization.data(withJSONObject:["model":"qwen3-asr-flash","messages":[msg]] as [String:Any])
++        let network=URLSession(configuration:.ephemeral,delegate:XXNoRedirect(),delegateQueue:nil)
++        defer{network.finishTasksAndInvalidate()}
++        let (data,response)=try await network.data(for:request)
++        let code=(response as? HTTPURLResponse)?.statusCode ?? 0
++        guard code==200 else{throw Issue105("千问识别 HTTP "+String(code)+" · "+Endpoint105.reason(code))}
++        guard let root=try JSONSerialization.jsonObject(with:data) as? [String:Any],
++              let choices=root["choices"] as? [[String:Any]],let reply=choices.first?["message"] as? [String:Any],
++              let text=reply["content"] as? String,!text.isEmpty else{throw Issue105("未识别到语音")}
++        return text
++    }
++}
+diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
+index 2e1164a..9bf1657 100644
+--- a/app/DshIOS/Views/OmniWire.swift
++++ b/app/DshIOS/Views/OmniWire.swift
+@@ -5,5 +5,5 @@ enum OmniWire {
+     static func config(model:String,voice:String,target:OmniTarget)->[String:Any] {
+-        var cfg:[String:Any]=["modalities":["text","audio"],"voice":voice,"input_audio_format":"pcm","output_audio_format":"pcm","turn_detection":["type":"server_vad","silence_duration_ms":650] as [String:Any],"instructions":"你是"+target.name+"。"+String(target.role.prefix(500))+"。请自然简短地用中文语音回答。只在收到图像时描述画面。"]
++        var cfg:[String:Any]=["modalities":["text","audio"],"voice":voice,"turn_detection":["type":"server_vad","silence_duration_ms":650] as [String:Any],"instructions":"你是"+target.name+"。"+String(target.role.prefix(500))+"。请自然简短地用中文语音回答。只在收到图像时描述画面。"]
+         if model.hasPrefix("qwen3.8") || model.hasPrefix("qwen3.5") {
+-            cfg.removeValue(forKey:"input_audio_format");cfg.removeValue(forKey:"output_audio_format");cfg.removeValue(forKey:"voice")
++            cfg.removeValue(forKey:"voice")
+             cfg["audio"]=["input":["format":["type":"pcm","sample_rate":16000]],"output":["voice":voice,"format":["type":"pcm","sample_rate":24000]]] as [String:Any]
+diff --git a/app/DshIOS/Views/Routes105.swift b/app/DshIOS/Views/Routes105.swift
+new file mode 100644
+index 0000000..172eebc
+--- /dev/null
++++ b/app/DshIOS/Views/Routes105.swift
+@@ -0,0 +1,40 @@
++import Foundation
++
++struct Issue105:LocalizedError {
++    let message:String
++    init(_ text:String){message=text}
++    var errorDescription:String?{message}
++}
++enum Endpoint105 {
++    static func host(_ workspace:String,_ region:String,model:String) throws -> String {
++        let id=workspace.trimmingCharacters(in:.whitespacesAndNewlines)
++        guard ["cn-beijing","ap-southeast-1"].contains(region) else{throw Issue105("请重新选择地域")}
++        if id.isEmpty {
++            guard !model.hasPrefix("qwen3.8") else{throw Issue105("此模型必须填写百炼业务空间 ID")}
++            return region=="cn-beijing" ? "dashscope.aliyuncs.com":"dashscope-intl.aliyuncs.com"
++        }
++        guard id.range(of:"^[A-Za-z0-9-]{1,63}$",options:.regularExpression) != nil else{throw Issue105("只填业务空间 ID，请勿粘贴完整网址")}
++        return id+"."+region+".maas.aliyuncs.com"
++    }
++    static func reason(_ status:Int)->String {
++        switch status {
++        case 401,403:return "密钥或模型权限被拒绝，请核对密钥所属地域和业务空间"
++        case 400,404:return "请检查该地域的模型名称、接口及业务空间"
++        case 429:return "请求受限，请检查配额和余额"
++        default:return "服务连接异常，请检查网络及地域"
++        }
++    }
++}
++enum Route105:Equatable {
++    case youtube,audio,video,playlist
++    static func parse(_ url:URL)->Self? {
++        guard url.scheme=="https",url.user==nil,url.password==nil,let host=url.host?.lowercased(),url.absoluteString.utf8.count<4096 else{return nil}
++        if host=="youtu.be" || host=="youtube.com" || host.hasSuffix(".youtube.com"){return .youtube}
++        switch url.pathExtension.lowercased(){
++        case "mp3","flac","aac","ogg","wav","m4a","opus":return .audio
++        case "mp4","webm","mov","mkv","m3u8","m4v":return .video
++        case "m3u":return .playlist
++        default:return nil
++        }
++    }
++}
+diff --git a/app/DshIOS/Views/StarMedia.swift b/app/DshIOS/Views/StarMedia.swift
+index 24d3b67..f1b21e3 100644
+--- a/app/DshIOS/Views/StarMedia.swift
++++ b/app/DshIOS/Views/StarMedia.swift
+@@ -99,2 +99,8 @@ enum StarLoop: String, CaseIterable, Identifiable {
+     func like(_ item: StarSource) { update(item) { $0.liked.toggle() } }
++    func clearHistory105(){
++        var list=sources
++        for index in list.indices { list[index].lastPlay=nil }
++        do {try persist(list);Shelf105.shared.recent=[];Shelf105.shared.save()}
++        catch {issue="历史清除失败"}
++    }
+     func remove(_ item: StarSource) {
+@@ -104,2 +110,3 @@ enum StarLoop: String, CaseIterable, Identifiable {
+         catch { issue = "未能保存更改，原文件已保留。";return }
++        Shelf105.shared.recent.removeAll{$0.id==item.id};Shelf105.shared.save()
+         queue.removeAll { $0==item.id }
+@@ -208,2 +215,3 @@ enum StarLoop: String, CaseIterable, Identifiable {
+                         self.update(item) { $0.lastPlay = Date() }
++                        var played=item;played.lastPlay=Date();Shelf105.shared.record(played)
+                         began = true
+@@ -391,2 +399,3 @@ struct StarMedia: View {
+             }
++            if !managing { MediaShelf105(player:player) }
+             Section(favorites ? "我的收藏":"媒体库") {
+diff --git a/app/DshIOS/Views/VoiceSettings.swift b/app/DshIOS/Views/VoiceSettings.swift
+index 07efd91..03d9274 100644
+--- a/app/DshIOS/Views/VoiceSettings.swift
++++ b/app/DshIOS/Views/VoiceSettings.swift
+@@ -10,2 +10,3 @@ struct VoiceInputSettingsPage: View {
+     @State private var preferences = VoicePreferences.shared
++    @AppStorage("asr105") private var qwen=false
+     @State private var checking = false
+@@ -30,2 +31,8 @@ struct VoiceInputSettingsPage: View {
+ 
++            Section("千问") {
++                Toggle("使用千问语音识别",isOn:$qwen)
++                NavigationLink("千问密钥与实时通话"){ OmniSettings() }
++                if qwen {Text("松手后将录音发送到千问 qwen3-asr-flash 识别，按百炼用量计费。").font(.footnote)}
++            }
++            if !qwen {
+             Section {
+@@ -81,2 +88,3 @@ struct VoiceInputSettingsPage: View {
+             if onOwnKey { OwnServiceFooter() }
++            }
+         }
+diff --git a/app/project.yml b/app/project.yml
+index 13cb80c..4668751 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -32,3 +32,3 @@ settings:
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "104"
++    CURRENT_PROJECT_VERSION: "105"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index f3accfd..9514996 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -45,3 +45,3 @@ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 104
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 105
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Route105.swift b/verification/Route105.swift
+new file mode 100644
+index 0000000..54d2d37
+--- /dev/null
++++ b/verification/Route105.swift
+@@ -0,0 +1,15 @@
++import Foundation
++@main struct Tests {
++ static func main() throws {
++    let valid:[(String,Route105)] = [
++      ("https://youtube.com/@artist?si=123",.youtube),("https://youtu.be/video?t=1",.youtube),
++      ("https://music.youtube.com/watch?v=x",.youtube),("https://example.org/a.MP3?q=1",.audio),
++      ("https://example.org/a.mp4",.video),("https://example.org/a.m3u8",.video),("https://example.org/a.m3u",.playlist)]
++    for (str,route) in valid {precondition(Route105.parse(URL(string:str)!)==route)}
++    for str in ["https://youtube.com.evil.example/","https://user@example.org/a.mp4","http://example.org/a.mp3","file:///a.mp4"]{precondition(Route105.parse(URL(string:str)!)==nil)}
++    let sg=try Endpoint105.host(" ws-demo ","ap-southeast-1",model:"qwen3.8-omni-flash-realtime")
++    precondition(sg=="ws-demo.ap-southeast-1.maas.aliyuncs.com")
++    for id in ["","evil.com","a/b","x@user"] {precondition((try? Endpoint105.host(id,"cn-beijing",model:"qwen3.8-omni-flash-realtime"))==nil)}
++    print("Media route and Omni endpoint PASS")
++ }
++}
+diff --git a/verification/cover105.cjs b/verification/cover105.cjs
+new file mode 100644
+index 0000000..aceb42d
+--- /dev/null
++++ b/verification/cover105.cjs
+@@ -0,0 +1,15 @@
++const {chromium}=require('playwright-core'),assert=require('assert/strict');
++(async()=>{
++const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
++try {
++ const p=await b.newPage();await p.route(/^https?:/,r=>r.abort());
++ await p.goto('file://'+process.cwd()+'/app/Companion/mio-full.html');
++ await p.evaluate(()=>{const c=document.createElement('canvas');c.width=200;c.height=600;window.sample105=c.toDataURL();localStorage.setItem('xingxian_avatar',sample105);window.starVisibility(true)});
++ assert(await p.evaluate(()=>document.querySelector('#person').src===sample105));
++ for(const width of [320,375,390,430,852]){
++ await p.setViewportSize({width,height:width>500?390:812});
++ const ok=await p.evaluate(()=>{const img=document.querySelector('#wbg'),top=document.querySelector('#top');img.src=sample105;img.hidden=false;const r=img.getBoundingClientRect(),t=top.getBoundingClientRect();return r.width>=t.width-4&&r.height>=t.height-4&&getComputedStyle(img).objectFit==='cover'});
++ assert(ok,'cover '+width)}
++ assert(await p.evaluate(()=>{localStorage.removeItem('xingxian_avatar');window.starVisibility(true);return document.querySelector('#person').src!==sample105}))
++ console.log('Weather cover and avatar refresh PASS')
++}finally{await b.close()}})()

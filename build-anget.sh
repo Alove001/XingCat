@@ -15,13 +15,17 @@ unzip -oq "$base/anget/Anget-V10-B101-delta.zip"
 unzip -oq "$base/anget/Anget-Elyra-B102.zip"
 patch -f -F 0 -p1 < "$base/anget/BotStudio-103.patch"
 patch -f -F 0 -p1 < "$base/anget/Omni104.patch"
+patch -f -F 0 -p1 < "$base/anget/Routes105.patch"
+swiftc -frontend -parse app/DshIOS/Views/{Media105,Routes105,ModelSettingsView,Anget,ExploreTabView,MarkdownView,VoiceSettings}.swift app/DshIOS/{Call/VoiceCallSettings,MiniApps/MiniAppScreen,Models/VoiceInput,Models/DeepSeekSpeech}.swift
 swiftc -frontend -parse app/DshIOS/Views/{Omni104,OmniWire,MainView,StarCompanion,StarMedia}.swift app/DshIOS/PhoneControl/AngetActions.swift app/LiveActivity/DshLiveActivity.swift app/DshIOS/LiveActivityController.swift
 swiftc -frontend -parse app/DshIOS/Views/{BotChatView,BotRoomView,ComposerView,ConversationView,TurnTail}.swift
-grep -q 'CURRENT_PROJECT_VERSION: "104"' app/project.yml
+grep -q 'CURRENT_PROJECT_VERSION: "105"' app/project.yml
 bash -n build-xingxian.sh
 test -s app/DshIOS/MiniApps/MiniAppExamples/anget-list/App.jsx
 echo "Source: $PWD"
 if [ "$mode" = check ]; then exit 0; fi
+swiftc app/DshIOS/Views/Routes105.swift verification/Route105.swift -o "$work/routes"
+"$work/routes"
 swiftc app/DshIOS/Views/OmniWire.swift verification/Omni.swift -o "$work/omni"
 "$work/omni"
 swiftc app/DshIOS/MiniApps/AngetTemplateCopy.swift verification/templates.swift -o "$work/templates"
@@ -38,7 +42,7 @@ if [ "$mode" = test ]; then
     npm install --ignore-scripts --prefix "$work/tests" playwright-core@1.55.0
     export NODE_PATH="$work/tests/node_modules"
     fi
-    for suite in life companion companion-regress cache layout admin; do node "verification/$suite.cjs"; done
+    for suite in life companion companion-regress cache layout cover105 admin; do node "verification/$suite.cjs"; done
     TMPDIR=$(mktemp -d) "$work/media" "$work/anget-test.m3u"
     exit 0
 fi
