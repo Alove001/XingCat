@@ -1,0 +1,14 @@
+IPA bytes 246704446
+SHA-256 5e2514c304774a69d09090c4d7011e37dd8987b17309cbed6d74390e61192b3b
+Bundle ai.muse.xingxian.pro
+Name 星弦 Pro
+Version 10.0
+Build 108
+Extensions DshLiveActivityGlobal DshMiniAppWidgetsGlobal DshShareGlobal
+Watch DshWatchGlobal
+AngetCat.gif present
+v7.css contains light-mode message button color
+Main app, extensions, and Watch: code object is not signed at all
+embedded.mobileprovision count 0
+xxVideoRehearsal108 absent from device binary
+Vendor frameworks retain their upstream ad-hoc signatures

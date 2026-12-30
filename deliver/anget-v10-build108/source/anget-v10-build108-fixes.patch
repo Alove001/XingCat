@@ -1,0 +1,295 @@
+--- a/app/Companion/v7.css	2026-12-30 03:59:30
++++ b/app/Companion/v7.css	2026-12-30 04:09:23
+@@ -110,6 +110,7 @@
+ #home #top .wglass,#catPanel #float{text-shadow:none}
+ #top #wbg{opacity:.23;filter:none}
+ #catPanel #calls button:last-child{background:rgb(var(--tint));color:white}
++#msgs .msg button{color:#7a315f}
+ }
+ @media(prefers-reduced-transparency:reduce){#home #top,#catPanel{background:#252238;color:white}#home #top button,#top #wcity,#catPanel button{color:white}}
+ @media(orientation:landscape) and (max-height:540px){
+--- a/app/DshIOS/Views/Anget.swift	2026-12-30 03:59:30
++++ b/app/DshIOS/Views/Anget.swift	2026-12-30 04:20:49
+@@ -147,22 +147,49 @@
+         }
+     }
+ }
+-struct CatMark:UIViewRepresentable {
++private enum CatFrames {
++    static let images:[UIImage] = {
++        guard let url=Bundle.main.url(forResource:"AngetCat",withExtension:"gif"),
++              let src=CGImageSourceCreateWithURL(url as CFURL,nil) else { return [] }
++        return (0..<CGImageSourceGetCount(src)).compactMap { index in
++            guard let cg=CGImageSourceCreateImageAtIndex(src,index,nil) else { return nil }
++            return UIImage(cgImage:cg)
++        }
++    }()
++    static let delays:[TimeInterval] = {
++        guard let url=Bundle.main.url(forResource:"AngetCat",withExtension:"gif"),
++              let src=CGImageSourceCreateWithURL(url as CFURL,nil) else { return [] }
++        return (0..<CGImageSourceGetCount(src)).map { index in
++            let props=CGImageSourceCopyPropertiesAtIndex(src,index,nil) as? [CFString:Any]
++            let gif=props?[kCGImagePropertyGIFDictionary] as? [CFString:Any]
++            let delay=(gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
++                ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double)
++                ?? 0.1
++            return max(delay,0.04)
++        }
++    }()
++    static let cycle:TimeInterval = max(delays.reduce(0,+),0.04)
++    static func image(at date:Date)->UIImage? {
++        guard !images.isEmpty else { return nil }
++        var t=date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:cycle)
++        for (index,delay) in delays.enumerated() where index<images.count {
++            if t<delay { return images[index] }
++            t-=delay
++        }
++        return images.last
++    }
++}
++struct CatMark:View {
+     @Environment(\.accessibilityReduceMotion) var still
+-    func makeUIView(context:Context)->UIImageView {
+-        let v=UIImageView()
+-        v.contentMode = .scaleAspectFit
+-        if let u=Bundle.main.url(forResource:"AngetCat",withExtension:"gif"),let src=CGImageSourceCreateWithURL(u as CFURL,nil) {
+-            let frames=(0..<CGImageSourceGetCount(src)).compactMap { i -> UIImage? in
+-                guard let cg=CGImageSourceCreateImageAtIndex(src,i,nil) else { return nil }
+-                return UIImage(cgImage:cg)
++    var body:some View {
++        if still {
++            Image(uiImage:CatFrames.images.first ?? UIImage()).resizable().scaledToFit()
++        } else {
++            TimelineView(.periodic(from:.now,by:0.05)) { context in
++                Image(uiImage:CatFrames.image(at:context.date) ?? UIImage()).resizable().scaledToFit()
+             }
+-            v.image=frames.first
+-            if let first=frames.first { v.animationImages=Array(repeating:first,count:24)+frames;v.animationDuration=2.5 }
+         }
+-        return v
+     }
+-    func updateUIView(_ v:UIImageView,context:Context){ if still {v.stopAnimating()} else if !v.isAnimating {v.startAnimating()} }
+ }
+ struct CatGlass: ViewModifier {
+     @AppStorage("cat.style") var style=0
+--- a/app/DshIOS/Views/Omni104.swift	2026-12-30 03:59:30
++++ b/app/DshIOS/Views/Omni104.swift	2026-12-30 04:20:51
+@@ -180,6 +180,8 @@
+     @Published var live=false
+     @Published var busy=false
+     @Published var preview=false
++    @Published var rehearsing=false
++    @Published var frontCamera=false
+     let frames=OmniFrames()
+     private let engine=AVAudioEngine(), speaker=AVAudioPlayerNode()
+     private static let network=URLSession(configuration:.ephemeral,delegate:XXNoRedirect(),delegateQueue:nil)
+@@ -264,7 +266,7 @@
+             CallNote107.save(target,connected:connected,tasks:submitted)
+             if target.room == .companion {XXPages.calls107()}
+         }
+-        connected=nil;muted=false;sentence=""
++        connected=nil;muted=false;sentence="";rehearsing=false;frontCamera=false
+         generation=UUID(); live=false;busy=false;state=message
+         call.hangup();deadline=nil;playEpoch+=1
+         playbackDeadline=nil;meter=0;hint="";errors=0
+@@ -279,7 +281,22 @@
+     func flip(){
+         guard live,preview else{return}
+         front.toggle()
++        frontCamera=front
++        if rehearsing {return}
+         do {try frames.setup(front ? .front : .back)} catch {finish("镜头切换失败，请重拨")}
++    }
++    /// Simulator-only rehearsal. No key, microphone, camera, socket, or call history.
++    func rehearse(_ target:OmniTarget){
++        guard !busy else{return}
++        call=OmniCall106();call.local=true
++        rehearsing=true;busy=true;live=true;preview=target.video
++        connected=Date();muted=false;front=false;frontCamera=false
++        cue("正在聆听","")
++    }
++    func cue(_ state:String,_ words:String){
++        guard rehearsing,live else{return}
++        call.rehearse(state:state,words:words)
++        publish()
+     }
+     func begin(_ target:OmniTarget,probe:Bool=false) async {
+         guard !busy else{return}
+@@ -451,7 +468,10 @@
+         ZStack {
+             LinearGradient(colors:[Color.indigo.opacity(0.65),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+             if line.preview {
+-                OmniPreview(session:line.frames.session).ignoresSafeArea()
++                Group {
++                    if line.rehearsing { SimulatedVideo108(front:line.frontCamera) }
++                    else { OmniPreview(session:line.frames.session) }
++                }.ignoresSafeArea()
+                     .onTapGesture{toggleChrome()}
+                 LinearGradient(colors:[.black.opacity(0.58),.clear,.clear,.black.opacity(0.68)],startPoint:.top,endPoint:.bottom)
+                     .ignoresSafeArea().allowsHitTesting(false)
+@@ -467,6 +487,7 @@
+                         }
+                         if !line.islandNotice.isEmpty {Text(line.islandNotice).font(.caption)}
+                         Text(line.muted ? "已暂停上传":line.state).multilineTextAlignment(target.video ? .leading : .center)
++                        if target.video && line.live {Text(line.frontCamera ? "前置镜头":"后置镜头").font(.caption)}
+                     }
+                     if target.video {
+                         Spacer(minLength:0)
+@@ -506,7 +527,19 @@
+                 }
+                 if !line.busy {Button("千问通话设置"){settings=true}}
+                 else if !shortVideo {Text(target.video ? "千问接收麦克风和约每秒一帧画面":"千问接收麦克风音频").font(.caption)}
++                if line.rehearsing {
++                    ScrollView(.horizontal,showsIndicators:false) {
++                        HStack {
++                            Button("模拟聆听"){line.cue("正在聆听","")}
++                            Button("模拟思考"){line.cue("千问正在思考","")}
++                            Button("模拟开心"){line.cue("正在回答","哈哈，太好了")}
++                            Button("模拟安慰"){line.cue("正在回答","别难过，抱抱")}
++                            Button("模拟害羞"){line.cue("正在回答","有点害羞")}
++                            Button("模拟惊喜"){line.cue("正在回答","哇，没想到")}
++                        }.font(.caption)
++                    }.accessibilityLabel("模拟字幕")
+                 }
++                }
+                 HStack(spacing:24){
+                     if hiddenChrome {
+                         Button(action:toggleChrome){Image(systemName:"arrow.down.right.and.arrow.up.left").frame(width:48,height:48).background(.thinMaterial,in:Circle())}
+@@ -529,6 +562,12 @@
+         .task {
+             guard !started,!Task.isCancelled else{return}
+             started=true
++            #if targetEnvironment(simulator)
++            if ProcessInfo.processInfo.arguments.contains("-xxVideoRehearsal108"), target.video {
++                line.rehearse(target)
++                return
++            }
++            #endif
+             await line.begin(target)
+         }
+         .sheet(isPresented:$editing){
+@@ -726,12 +765,27 @@
+                     }
+                 }.presentationDetents([.medium,.large])
+             }
++        }
++    }
++}
++
++private struct SimulatedVideo108:View {
++    let front:Bool
++    var body:some View {
++        ZStack {
++            LinearGradient(colors:front ? [.purple,.black] : [.teal,.black],startPoint:.top,endPoint:.bottom)
++            VStack(spacing:8) {
++                Text("模拟画面").font(.title.bold())
++                Text(front ? "前置镜头":"后置镜头").font(.headline)
++                Text("未使用摄像头").font(.caption)
++            }.foregroundStyle(.white)
+         }
+     }
+ }
+ 
+ private struct VideoCat108:View {
+     let mood:VideoMood108
++    var suppressTap:Bool=false
+     @State private var small=false
+     @Environment(\.verticalSizeClass) private var heightClass
+     @Environment(\.accessibilityReduceMotion) private var still
+@@ -746,26 +800,29 @@
+     }
+     var body:some View {
+         let size:CGFloat=small ? 38 : (heightClass == .compact ? 46 : 72)
+-        Button {small.toggle()} label:{
+-            CatMark()
+-                .frame(width:size,height:size)
+-                .clipShape(Circle())
+-                .overlay(Circle().stroke(tint,lineWidth:2))
+-                .padding(4)
+-                .background(.ultraThinMaterial,in:Circle())
+-                .overlay(alignment:.bottomTrailing) {
+-                    Text(verbatim:mood.face.emoji)
+-                        .font(.system(size:small ? 15 : 21))
+-                        .padding(4).background(.black.opacity(0.78),in:Circle())
+-                        .id(mood.face.title)
+-                        .transition(.scale.combined(with:.opacity))
+-                        .offset(x:4,y:2)
+-                }
+-                .animation(still ? nil : .easeOut(duration:0.22),value:mood)
+-                .animation(still ? nil : .easeOut(duration:0.2),value:small)
+-        }.buttonStyle(.plain)
++        CatMark()
++            .allowsHitTesting(false)
++            .frame(width:size,height:size)
++            .clipShape(Circle())
++            .overlay(Circle().stroke(tint,lineWidth:2))
++            .padding(4)
++            .background(.ultraThinMaterial,in:Circle())
++            .overlay(alignment:.bottomTrailing) {
++                Text(verbatim:mood.face.emoji)
++                    .font(.system(size:small ? 15 : 21))
++                    .padding(4).background(.black.opacity(0.78),in:Circle())
++                    .id(mood.face.title)
++                    .transition(.scale.combined(with:.opacity))
++                    .offset(x:4,y:2)
++            }
++            .animation(still ? nil : .easeOut(duration:0.22),value:mood)
++            .animation(still ? nil : .easeOut(duration:0.2),value:small)
++            .contentShape(Circle())
++            .onTapGesture { if !suppressTap { small.toggle() } }
+         .accessibilityLabel(Text("大肥猫，"+mood.face.title))
+         .accessibilityHint(small ? "轻点放大":"轻点缩小")
++        .accessibilityAddTraits(.isButton)
++        .accessibilityAction { small.toggle() }
+     }
+ }
+ 
+@@ -774,24 +831,31 @@
+     let toggle:()->Void
+     @State private var dock=PetDock108()
+     @GestureState private var shift=CGSize.zero
++    @State private var suppressTap=false
+     @Environment(\.accessibilityReduceMotion) private var still
+     var body:some View {
+         GeometryReader { proxy in
+             let bounds=proxy.size
+             let side:CGFloat=bounds.height<116 ? 54 : 80
++            let spot=dock.point(in:bounds,side:side,shift:shift)
+             ZStack(alignment:.topLeading){
+                 Color.clear.contentShape(Rectangle()).onTapGesture(perform:toggle).accessibilityHidden(true)
+-                VideoCat108(mood:mood)
+-                    .position(dock.point(in:bounds,side:side,shift:shift))
+-                    .simultaneousGesture(DragGesture(minimumDistance:8,coordinateSpace:.global)
++                VideoCat108(mood:mood,suppressTap:suppressTap)
++                    .frame(width:side,height:side)
++                    .contentShape(Rectangle())
++                    .offset(x:spot.x-side/2,y:spot.y-side/2)
++                    .gesture(DragGesture(minimumDistance:8,coordinateSpace:.named("pet108"))
+                         .updating($shift){value,position,_ in position=value.translation}
++                        .onChanged{ _ in suppressTap=true }
+                         .onEnded{value in
+                             withAnimation(still ? nil : .spring(response:0.32,dampingFraction:0.82)){
+                                 dock.settle(in:bounds,side:side,shift:value.translation)
+                             }
++                            DispatchQueue.main.async { suppressTap=false }
+                         })
+                     .accessibilityAction(named:Text("移动到另一侧")){dock.right.toggle()}
+             }
++            .coordinateSpace(name:"pet108")
+         }
+     }
+ }
+--- a/app/DshIOS/Views/OmniWire.swift	2026-12-30 03:59:30
++++ b/app/DshIOS/Views/OmniWire.swift	2026-12-30 04:09:24
+@@ -201,6 +201,11 @@
+         return clear ? [["type": "input_audio_buffer.clear"]] : []
+     }
+ 
++    mutating func rehearse(state: String, words: String) {
++        self.state = state
++        self.words = words
++    }
++
+     mutating func capture(_ data: Data, at now: Date = Date()) -> [Action] {
+         guard !closed, !muted else { return [] }
+         if local && holding(at: now) { return [] }

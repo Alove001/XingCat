@@ -1,0 +1,6 @@
+106 · mono/stereo, changed input rates, pre-roll, silence and two automatic turns PASS
+107 · room isolation, duplicate finish, duration, input-only transcript and bot ASR PASS
+108 · floating pet safe bounds and corner snapping PASS
+108 · video moods, pause, clear, GIF decoding PASS 5
+106 · Miyin and Bot two turns, commit order, camera frames, playback hold, silence, hangup and errors PASS
+Omni session JSON and PCM16 decoding PASS
