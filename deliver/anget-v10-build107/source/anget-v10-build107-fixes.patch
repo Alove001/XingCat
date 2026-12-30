@@ -1,0 +1,10 @@
+--- a/app/Companion/v7.css
++++ b/app/Companion/v7.css
+@@ -110,6 +110,7 @@
+ #home #top .wglass,#catPanel #float{text-shadow:none}
+ #top #wbg{opacity:.23;filter:none}
+ #catPanel #calls button:last-child{background:rgb(var(--tint));color:white}
++#msgs .msg button{color:#7a315f}
+ }
+ @media(prefers-reduced-transparency:reduce){#home #top,#catPanel{background:#252238;color:white}#home #top button,#top #wcity,#catPanel button{color:white}}
+ @media(orientation:landscape) and (max-height:540px){
