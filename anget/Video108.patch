@@ -1,0 +1,205 @@
+diff --git a/app/DshIOS/Views/Anget.swift b/app/DshIOS/Views/Anget.swift
+index fab1b0e..1f31935 100644
+--- a/app/DshIOS/Views/Anget.swift
++++ b/app/DshIOS/Views/Anget.swift
+@@ -163,5 +163,5 @@ struct CatMark:UIViewRepresentable {
+         return v
+     }
+-    func updateUIView(_ v:UIImageView,context:Context){ if still {v.stopAnimating()} else {v.startAnimating()} }
++    func updateUIView(_ v:UIImageView,context:Context){ if still {v.stopAnimating()} else if !v.isAnimating {v.startAnimating()} }
+ }
+ struct CatGlass: ViewModifier {
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+index 4107bc8..b84fd48 100644
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -444,11 +444,19 @@ struct OmniScreen:View {
+             if line.preview {OmniPreview(session:line.frames.session).ignoresSafeArea()}
+             VStack(spacing:18) {
+-                HStack {
+-                    Image(systemName:target.video ? "video.fill":"phone.fill")
+-                    Text(target.name).font(.title2.bold()).lineLimit(1)
+-                    if let start=line.connected {Text(timerInterval:start...Date.distantFuture,countsDown:false).monospacedDigit().frame(width:80)}
++                HStack(spacing:12) {
++                    VStack(alignment:target.video ? .leading : .center,spacing:6) {
++                        HStack {
++                            Image(systemName:target.video ? "video.fill":"phone.fill")
++                            Text(target.name).font(.title2.bold()).lineLimit(1)
++                            if let start=line.connected {Text(timerInterval:start...Date.distantFuture,countsDown:false).monospacedDigit().frame(width:80)}
++                        }
++                        if !line.islandNotice.isEmpty {Text(line.islandNotice).font(.caption)}
++                        Text(line.muted ? "已暂停上传":line.state).multilineTextAlignment(target.video ? .leading : .center)
++                    }
++                    if target.video {
++                        Spacer(minLength:0)
++                        VideoCat108(mood:.choose(live:line.live,busy:line.busy,muted:line.muted,state:line.state,words:line.words))
++                    }
+                 }
+-                if !line.islandNotice.isEmpty {Text(line.islandNotice).font(.caption)}
+-                Text(line.muted ? "已暂停上传":line.state).multilineTextAlignment(.center)
+                 Spacer()
+                 if line.live {
+@@ -456,5 +464,5 @@ struct OmniScreen:View {
+                     if !line.hint.isEmpty {Text(line.hint).font(.footnote).multilineTextAlignment(.center)}
+                 }
+-                if !line.preview {CatMark().frame(width:116,height:116).clipShape(Circle())}
++                if !target.video {CatMark().frame(width:116,height:116).clipShape(Circle())}
+                 Spacer()
+                 if !line.words.isEmpty {Text(line.words).lineLimit(5).truncationMode(.head).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))}
+@@ -692,2 +700,41 @@ struct BotCalls107: View {
+     }
+ }
++
++private struct VideoCat108:View {
++    let mood:VideoMood108
++    @State private var small=false
++    @Environment(\.verticalSizeClass) private var heightClass
++    @Environment(\.accessibilityReduceMotion) private var still
++    private var tint:Color {
++        switch mood {
++        case .caring,.shy: return .pink
++        case .happy,.surprised: return .orange
++        case .thinking,.dialing: return .cyan
++        case .offline,.paused: return .gray
++        default:return .mint
++        }
++    }
++    var body:some View {
++        let size:CGFloat=small ? 38 : (heightClass == .compact ? 46 : 72)
++        Button {small.toggle()} label:{
++            CatMark()
++                .frame(width:size,height:size)
++                .clipShape(Circle())
++                .overlay(Circle().stroke(tint,lineWidth:2))
++                .padding(4)
++                .background(.ultraThinMaterial,in:Circle())
++                .overlay(alignment:.bottomTrailing) {
++                    Text(verbatim:mood.face.emoji)
++                        .font(.system(size:small ? 15 : 21))
++                        .padding(4).background(.black.opacity(0.78),in:Circle())
++                        .id(mood.face.title)
++                        .transition(.scale.combined(with:.opacity))
++                        .offset(x:4,y:2)
++                }
++                .animation(still ? nil : .easeOut(duration:0.22),value:mood)
++                .animation(still ? nil : .easeOut(duration:0.2),value:small)
++        }.buttonStyle(.plain)
++        .accessibilityLabel(Text("大肥猫，"+mood.face.title))
++        .accessibilityHint(small ? "轻点放大":"轻点缩小")
++    }
++}
+diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
+index 6c45966..7985d17 100644
+--- a/app/DshIOS/Views/OmniWire.swift
++++ b/app/DshIOS/Views/OmniWire.swift
+@@ -341,2 +341,38 @@ struct OmniCall106 {
+     }
+ }
++
++// Cosmetic reactions only. No frames, microphone samples or extra model requests.
++enum VideoMood108: Equatable {
++    case dialing, offline, paused, listening, thinking, talking, happy, caring, surprised, shy
++
++    static func choose(live:Bool,busy:Bool,muted:Bool,state:String,words:String)->Self {
++        guard live else{return busy ? .dialing : .offline}
++        if muted {return .paused}
++        if state=="正在回答" {
++            let reply=String(words.suffix(80))
++            func has(_ patterns:[String])->Bool {patterns.contains{reply.contains($0)}}
++            if has(["别难过","抱抱","别担心","陪着你","辛苦了","不开心","没关系","安慰","🫂"]) {return .caring}
++            if has(["害羞","脸红","不好意思","☺️","😳"]) {return .shy}
++            if has(["哇","竟然","没想到","惊喜","😮"]) {return .surprised}
++            if has(["哈哈","真棒","太棒","开心","恭喜","太好了","好耶","😄","🎉"]) {return .happy}
++            return .talking
++        }
++        if ["语音已发送","千问正在思考","正在思考…","千问正在回复"].contains(state) {return .thinking}
++        return .listening
++    }
++
++    var face:(emoji:String,title:String) {
++        switch self {
++        case .dialing: return ("👋","连接中")
++        case .offline: return ("🌙","未接通")
++        case .paused: return ("🤫","已暂停")
++        case .listening: return ("👀","在听")
++        case .thinking: return ("🤔","思考中")
++        case .talking: return ("💬","回答中")
++        case .happy: return ("😸","开心")
++        case .caring: return ("🫂","安慰")
++        case .surprised: return ("😮","惊喜")
++        case .shy: return ("😳","害羞")
++        }
++    }
++}
+diff --git a/app/project.yml b/app/project.yml
+index 781b30a..6930c8b 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -31,5 +31,5 @@ settings:
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "107"
++    CURRENT_PROJECT_VERSION: "108"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index ce70704..55f6055 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -44,5 +44,5 @@ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 107
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 108
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+ echo "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Omni.swift b/verification/Omni.swift
+index acc32fb..06d1bf7 100644
+--- a/verification/Omni.swift
++++ b/verification/Omni.swift
+@@ -1,2 +1,3 @@
++import ImageIO
+ import Foundation
+ import AVFoundation
+@@ -5,4 +6,5 @@ import AVFoundation
+         verify106()
+         verify107()
++        verify108()
+         verifyCall106()
+         let format=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
+@@ -219,2 +221,24 @@ func verifyCall106() {
+     print("106 · Miyin and Bot two turns, commit order, camera frames, playback hold, silence, hangup and errors PASS")
+ }
++
++func verify108(){
++    func mood(_ state:String,_ words:String="",muted:Bool=false)->VideoMood108 {
++        .choose(live:true,busy:true,muted:muted,state:state,words:words)
++    }
++    precondition(VideoMood108.choose(live:false,busy:true,muted:false,state:"",words:"") == .dialing)
++    precondition(VideoMood108.choose(live:false,busy:false,muted:false,state:"",words:"哈哈") == .offline)
++    precondition(mood("正在聆听","太好了") == .listening)
++    precondition(mood("千问正在思考") == .thinking)
++    precondition(mood("正在回答","抱抱",muted:true) == .paused)
++    precondition(mood("正在回答","普通回答") == .talking)
++    precondition(mood("正在回答","今天不开心？抱抱") == .caring)
++    precondition(mood("正在回答","好耶") == .happy)
++    precondition(mood("正在回答","有点害羞") == .shy)
++    precondition(mood("正在回答","哇") == .surprised)
++    let url=URL(fileURLWithPath:"app/Companion/AngetCat.gif")
++    guard let source=CGImageSourceCreateWithURL(url as CFURL,nil) else{fatalError("cat missing")}
++    let count=CGImageSourceGetCount(source)
++    precondition(count>1)
++    for i in 0..<count {precondition(CGImageSourceCreateImageAtIndex(source,i,nil) != nil)}
++    print("108 · video moods, pause, clear, GIF decoding PASS",count)
++}
+diff --git a/verification/check_ipa.py b/verification/check_ipa.py
+index 611110e..2fe41e2 100644
+--- a/verification/check_ipa.py
++++ b/verification/check_ipa.py
+@@ -26,5 +26,5 @@ with zipfile.ZipFile(path) as z:
+         require(info["CFBundleShortVersionString"]==version and str(info["CFBundleVersion"])==build,"Version: "+folder)
+         require(z.getinfo(root+folder+info["CFBundleExecutable"]).file_size>0,"Empty executable")
+-    for res in ["mio-full.html","v7.js","v7.css","mio-home.mp4","nodejs-project/main.mjs"]:
++    for res in ["AngetCat.gif","mio-full.html","v7.js","v7.css","mio-home.mp4","nodejs-project/main.mjs"]:
+         require(z.getinfo(root+res).file_size>0,"Missing "+res)
+     print("DS Bot",json.loads(z.read(root+"nodejs-project/node_modules/ds-bot/package.json"))["version"])
