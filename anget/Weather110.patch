@@ -1,0 +1,409 @@
+diff --git a/Admin/index.html b/Admin/index.html
+index 1666944..5f99dcc 100644
+--- a/Admin/index.html
++++ b/Admin/index.html
+@@ -20,5 +20,5 @@ button,input,select{font:inherit;border:0;border-radius:12px;background:#eeeafa;
+ <section><h2>视频通话光影</h2>
+ <div id="light">星弦 Pro · 配色预览</div>
+-<nav><select id="place" aria-label="光影位置"><option value="0">底栏</option><option value="1">屏幕边缘</option><option value="2">两者</option></select><label>主色 <input id="ink" type="color" value="#ff478f"></label>
++<nav><select id="place" aria-label="光影位置"><option value="0">底栏</option><option value="1" selected>屏幕边缘</option><option value="2">两者</option></select><label>主色 <input id="ink" type="color" value="#ff478f"></label>
+ <label><input type="checkbox" id="rainbow"> RGB 流光</label>
+ <label>亮度 <input id="gain" type="range" value="76"></label>
+diff --git a/app/Companion/v7.js b/app/Companion/v7.js
+index 1eb3e6a..a49f220 100644
+--- a/app/Companion/v7.js
++++ b/app/Companion/v7.js
+@@ -170,5 +170,10 @@ async function send(retry=false){
+     const system='你是弥音，成年仿生猫女，称用户老板。温柔'+persona.gentle+' 活泼'+persona.lively+' 傲娇'+persona.tsundere+'。回复带（微表情＋肢体动作），简短。';
+     const history=historyForModel();
+-    const out=await qwen([{role:'system',content:system},...history],undefined,ac.signal);
++    let weather='';
++    if(/天气|气温|下雨|有雨|降雨|下雪|会冷|热不热|冷不冷|几度|多少度|带伞|刮风|晴天|weather|forecast/i.test(text)){
++      try{weather=await window.webkit?.messageHandlers?.vault?.postMessage({action:'weather110',value:text})||''}catch{}
++    }
++    if(ac.signal.aborted)return;
++    const out=await qwen([{role:'system',content:system+weather},...history],undefined,ac.signal);
+     if(ac.signal.aborted)throw Object.assign(Error('已取消'),{name:'AbortError'});
+     if(typeof out!=='string'||!out.trim())throw Error('服务返回空消息');
+@@ -436,4 +441,8 @@ function showWeather(d,offline){
+   $('wrange').textContent='今日 '+Math.round(d.daily.temperature_2m_min[0])+'° ~ '+Math.round(d.daily.temperature_2m_max[0])+'°'
+ }
++function syncCity110(c,initial){
++  if(c)window.webkit?.messageHandlers?.star?.postMessage({action:'city110',name:String(c[0]),lat:String(c[1]),lon:String(c[2]),initial:initial?'1':'0'});
++}
++syncCity110(readLocal('xx_city',null),true);
+ async function loadWeather(){
+   const c=currentCity(),id=++cityVersion
+@@ -465,5 +474,5 @@ async function setCity(v){
+     }catch(e){alert(e.message);return}finally{$('wcity').disabled=false}
+   }
+-  if(c)writeLocal('xx_city',c);loadWeather();
++  if(c){writeLocal('xx_city',c);syncCity110(c,false)}loadWeather();
+ }
+ async function forecast(t){
+diff --git a/app/DshIOS/Models/BotModel.swift b/app/DshIOS/Models/BotModel.swift
+index 988206b..c6ffc51 100644
+--- a/app/DshIOS/Models/BotModel.swift
++++ b/app/DshIOS/Models/BotModel.swift
+@@ -871,4 +871,6 @@ final class BotModel {
+     /// Send a message to a Bot's own chat.
+     func send(_ text: String, to bot: BotInfo) async -> Bool {
++        let text = await Weather110.enrich(text)
++        guard !Task.isCancelled else{return false}
+         let sent = await app.perform { try await self.call("send", ["sessionId": .string(bot.sessionId), "text": .string(text)]) }
+         if sent { ShareSuggestions.didSend(in: bot.sessionId, app: app) }
+diff --git a/app/DshIOS/Models/ComposerModel.swift b/app/DshIOS/Models/ComposerModel.swift
+index 7e422ae..15c49fb 100644
+--- a/app/DshIOS/Models/ComposerModel.swift
++++ b/app/DshIOS/Models/ComposerModel.swift
+@@ -577,9 +577,11 @@ final class ComposerModel {
+             do {
+                 guard let session else { throw CancellationError() }
++                let outgoingText = Weather110.asks(draft) ? await Weather110.enrich(trimmed) : trimmed
++                try Task.checkCancellation()
+                 var restaged = false
+                 while true {
+                     do {
+                         var content = try Self.content(for: going)
+-                        if !trimmed.isEmpty { content.append(["type": "text", "text": .string(trimmed)]) }
++                        if !trimmed.isEmpty { content.append(["type": "text", "text": .string(outgoingText)]) }
+                         try await session.prompt(content: content, steer: steer, requestId: requestId)
+                         break
+diff --git a/app/DshIOS/Views/ModelSettingsView.swift b/app/DshIOS/Views/ModelSettingsView.swift
+index bd4f8f3..2d2bc25 100644
+--- a/app/DshIOS/Views/ModelSettingsView.swift
++++ b/app/DshIOS/Views/ModelSettingsView.swift
+@@ -33,4 +33,5 @@ struct ModelSettingsPage: View {
+                 DeepSeekKeyRow()
+                 NavigationLink { CatAccounts() } label: { row("GPT、Grok、Gemini、Claude 账号","person.2") }
++                NavigationLink { WeatherSettings110() } label: { row("当地天气","cloud.sun") }
+                 NavigationLink { OmniSettings() } label: { row("千问 · 语音与视频","video.fill") }
+                 NavigationLink { ModelProvidersPage() } label: { row("多模型接口与 API Key", "key") }
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+index 0a0217a..860d91f 100644
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -17,5 +17,6 @@ struct OmniSettings: View {
+     var body: some View {
+         Form {
+-            Section("通话外观"){
++            Section("通话与环境"){
++                NavigationLink {WeatherSettings110()} label:{Label("当地天气",systemImage:"cloud.sun")}
+                 NavigationLink {GlowSettings109()} label:{Label("视频通话光影",systemImage:"paintpalette.fill")}
+             }
+@@ -324,4 +325,7 @@ private struct OmniPreview:UIViewRepresentable {
+         NotificationCenter.default.post(name:.xxWebAudio,object:nil)
+         }
++        let includeWeather = !probe && !defaults.bool(forKey:"xx.weather110.noCall")
++        let forecast=Task { includeWeather ? await Weather110.context(Weather110.city) : "" }
++        defer {forecast.cancel()}
+         var req=URLRequest(url:url,timeoutInterval:20)
+         req.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")
+@@ -342,5 +346,7 @@ private struct OmniPreview:UIViewRepresentable {
+                 case "session.created":
+                     state="正在验证音色与会话配置"
+-                    post(OmniWire.config(model:model,voice:voice,target:target,local:local))
++                    let weather=await forecast.value
++                    guard id==generation else{return}
++                    post(OmniWire.config(model:model,voice:voice,target:target,local:local,weather:weather))
+                 case "session.updated" where !live:
+                     if probe {finish("连接成功 · "+model+" · "+voice);return}
+@@ -941,2 +947,85 @@ private struct EdgeLight109:View {
+     }
+ }
++
++import CoreLocation
++
++@MainActor private final class WeatherPin110:NSObject,ObservableObject,CLLocationManagerDelegate {
++    private let manager=CLLocationManager()
++    @Published var status=""
++    @Published var busy=false
++    override init(){
++        super.init()
++        manager.delegate=self
++        manager.desiredAccuracy=kCLLocationAccuracyKilometer
++    }
++    func locate(){
++        busy=true
++        status="正在确定城市…"
++        switch manager.authorizationStatus {
++        case .notDetermined:manager.requestWhenInUseAuthorization()
++        case .authorizedAlways,.authorizedWhenInUse:manager.requestLocation()
++        default:fail()
++        }
++    }
++    private func fail(){busy=false;status="无法定位，请允许使用位置或手动选择城市。"}
++    nonisolated func locationManagerDidChangeAuthorization(_ manager:CLLocationManager){
++        Task { @MainActor in
++            if self.busy,self.manager.authorizationStatus != .notDetermined {self.locate()}
++        }
++    }
++    nonisolated func locationManager(_ manager:CLLocationManager,didFailWithError error:Error){
++        Task { @MainActor in self.fail() }
++    }
++    nonisolated func locationManager(_ manager:CLLocationManager,didUpdateLocations locations:[CLLocation]){
++        guard let point=locations.last else{return}
++        Task { @MainActor in
++            guard self.busy else{return}
++            let place=try? await CLGeocoder().reverseGeocodeLocation(point).first
++            self.choose(place?.locality ?? place?.administrativeArea ?? "定位区域",point.coordinate.latitude,point.coordinate.longitude)
++        }
++    }
++    func choose(_ name:String,_ lat:Double,_ lon:Double){
++        guard let c=Weather110.City(name,lat,lon) else{fail();return}
++        Weather110.save(c)
++        busy=false
++        status="已选择 "+c.name+"，下次拨号生效。"
++    }
++    func search(_ name:String) async {
++        busy=true;status="正在查找城市…"
++        guard let place=try? await CLGeocoder().geocodeAddressString(name).first,let p=place.location else{fail();return}
++        choose(place.locality ?? place.administrativeArea ?? name,p.coordinate.latitude,p.coordinate.longitude)
++    }
++}
++
++struct WeatherSettings110:View {
++    @StateObject private var pin=WeatherPin110()
++    @AppStorage("xx.weather110.off") private var off=false
++    @AppStorage("xx.weather110.noCall") private var noCall=false
++    @AppStorage("xx.weather110.city") private var data=Data()
++    @State private var query=""
++    var body:some View {
++        Form {
++            Section {
++                Toggle("文字天气查询",isOn:Binding(get:{!off},set:{off = !$0}))
++                Toggle("拨号时提供当地预报",isOn:Binding(get:{!noCall},set:{noCall = !$0}))
++            } footer:{Text("提问天气或拨打千问语音、视频时，将约 0.1° 精度的坐标发给 Open-Meteo。城市名和预报随请求发给模型。通话期间使用接通时的预报。")}
++            Section {
++                LabeledContent("当前城市",value:data.isEmpty ? "未选择" : (Weather110.city?.name ?? "未选择"))
++                Button("定位一次并保存城市"){pin.locate()}
++                TextField("输入城市名，例如广州",text:$query)
++                Button("查找并使用此城市"){Task{await pin.search(query)}}.disabled(query.trimmingCharacters(in:.whitespaces).isEmpty)
++                Button("测试五天预报"){
++                    Task {
++                        pin.busy=true
++                        let report=await Weather110.context(Weather110.city)
++                        pin.status=report.replacingOccurrences(of:Weather110.rule,with:"")
++                        pin.busy=false
++                    }
++                }
++                Button("清除城市",role:.destructive){data=Data();pin.status=""}
++            } footer:{Text("定位只读取一次，出行后请重新定位。也可以在陪伴首页切换城市，智能体会跟随新选择。")}
++            .disabled(pin.busy)
++            if !pin.status.isEmpty {Text(pin.status).font(.callout)}
++        }.navigationTitle("当地天气")
++    }
++}
+diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
+index 67eb7c5..cec49f9 100644
+--- a/app/DshIOS/Views/OmniWire.swift
++++ b/app/DshIOS/Views/OmniWire.swift
+@@ -3,5 +3,5 @@ import AVFoundation
+ 
+ enum OmniWire {
+-    static func config(model:String,voice:String,target:OmniTarget,local:Bool=false)->[String:Any] {
++    static func config(model:String,voice:String,target:OmniTarget,local:Bool=false,weather:String="")->[String:Any] {
+         var cfg:[String:Any]=["modalities":["text","audio"],"voice":voice,"turn_detection":["type":"server_vad","silence_duration_ms":650] as [String:Any],"instructions":"你是"+target.name+"。"+String(target.role.prefix(500))+"。请自然简短地用中文语音回答。只在收到图像时描述画面。"]
+         if model.hasPrefix("qwen3.8") || model.hasPrefix("qwen3.5") {
+@@ -13,4 +13,5 @@ enum OmniWire {
+             cfg["instructions"]=(cfg["instructions"] as? String ?? "")+"用户需要执行任务或创建子 Bot 时，提醒用户在通话中确认指令交给当前 Bot。不要声称自己已经执行。"
+         }
++        if !weather.isEmpty {cfg["instructions"]=(cfg["instructions"] as? String ?? "")+"\n"+weather}
+         if local {cfg["turn_detection"]=NSNull()}
+         return ["type":"session.update","session":cfg]
+@@ -399,9 +400,10 @@ struct Glow109:Equatable {
+     var brightness=76
+     var speed=50
+-    var placement=0
++    var placement=1
+     var rainbow=false
+     var code:String {"XX1-\(hex)-\(brightness)-\(speed)-\(rainbow ? 1 : 0)"+(placement==0 ? "" : "-"+String(placement))}
+     init(){}
+     init?(_ raw:String){
++        placement=0
+         let parts=raw.trimmingCharacters(in:.whitespacesAndNewlines).uppercased().components(separatedBy:"-")
+         if parts.count==6 {guard let style=Int(parts[5]),(0...2).contains(style) else{return nil};placement=style}
+diff --git a/app/DshIOS/Views/StarCompanion.swift b/app/DshIOS/Views/StarCompanion.swift
+index 9ff944e..ccf4254 100644
+--- a/app/DshIOS/Views/StarCompanion.swift
++++ b/app/DshIOS/Views/StarCompanion.swift
+@@ -54,4 +54,7 @@ final class XXNoRedirect: NSObject, URLSessionTaskDelegate {
+             do {
+                 switch d["action"] as? String {
++                case "weather110":
++                    guard let text=d["value"] as? String,Weather110.asks(text),!UserDefaults.standard.bool(forKey:"xx.weather110.off") else{return ("",nil)}
++                    return (await Weather110.context(Weather110.city),nil)
+                 case "save":
+                     guard let value = d["value"] as? String, value.hasPrefix("sk-"),
+@@ -339,4 +342,8 @@ extension EnvironmentValues {
+         switch object["action"] {
+         case "clearCalls107": UserDefaults.standard.removeObject(forKey:CallRoom107.companion.key); XXPages.calls107();return
++        case "city110":
++            if let name=object["name"],let lat=Double(object["lat"] ?? ""),let lon=Double(object["lon"] ?? ""),
++               let city=Weather110.City(name,lat,lon),object["initial"] != "1" || UserDefaults.standard.data(forKey:Weather110.storage)==nil {Weather110.save(city)}
++            return
+         case "vitals": CatBridge.update(object["text"] ?? ""); return
+         case "back": exit = .back
+diff --git a/app/DshIOS/Views/Weather110.swift b/app/DshIOS/Views/Weather110.swift
+new file mode 100644
+index 0000000..e961a2e
+--- /dev/null
++++ b/app/DshIOS/Views/Weather110.swift
+@@ -0,0 +1,93 @@
++import Foundation
++
++struct Weather110 {
++    struct City: Codable,Equatable {
++        let name:String
++        let lat:Double
++        let lon:Double
++        init?(_ name:String,_ lat:Double,_ lon:Double) {
++            guard (-90...90).contains(lat),(-180...180).contains(lon),
++                  (1...40).contains(name.count),name.allSatisfy({$0.isLetter || " ·-".contains($0)}),name.contains(where:{$0.isLetter}) else{return nil}
++            self.name=name
++            self.lat=(lat*10).rounded()/10
++            self.lon=(lon*10).rounded()/10
++        }
++        var key:String {"\(name)|\(lat)|\(lon)"}
++    }
++    static let storage="xx.weather110.city"
++    static var city:City? {
++        guard let data=UserDefaults.standard.data(forKey:storage),let c=try? JSONDecoder().decode(City.self,from:data) else{return nil}
++        return City(c.name,c.lat,c.lon)
++    }
++    static func save(_ c:City){ UserDefaults.standard.set(try? JSONEncoder().encode(c),forKey:storage) }
++    static func asks(_ s:String)->Bool {
++        ["天气","气温","下雨","有雨","降雨","下雪","会冷","热不热","冷不冷","几度","多少度","带伞","刮风","晴天","weather","forecast"].contains{s.localizedCaseInsensitiveContains($0)}
++    }
++    struct Payload:Decodable {
++        struct Now:Decodable {let time:String;let temperature_2m:Double;let weather_code:Int}
++        struct Days:Decodable {
++            let time:[String],temperature_2m_min:[Double],temperature_2m_max:[Double],weather_code:[Int]
++            let precipitation_probability_max:[Int?]?
++        }
++        let current:Now,daily:Days
++    }
++    static func sky(_ n:Int)->String {
++        switch n {
++        case 0:return "晴"
++        case 1,2:return "晴间多云"
++        case 3:return "阴"
++        case 45,48:return "雾"
++        case 51...57:return "毛毛雨或冻毛毛雨"
++        case 61...65:return "雨"
++        case 66,67:return "冻雨"
++        case 71...77,85,86:return "雪"
++        case 80...82:return "阵雨"
++        case 95...99:return "雷暴"
++        default:return "天气现象未知"
++        }
++    }
++    static func report(_ data:Data,_ c:City)->String? {
++        guard let p=try? JSONDecoder().decode(Payload.self,from:data) else{return nil}
++        let d=p.daily,n=d.time.count
++        guard (1...5).contains(n),d.temperature_2m_min.count==n,d.temperature_2m_max.count==n,d.weather_code.count==n,
++              p.current.time.range(of:"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$",options:.regularExpression) != nil,
++              d.time[0]==String(p.current.time.prefix(10)),(-100...80).contains(p.current.temperature_2m) else{return nil}
++        var lines=["Open-Meteo · \(c.name)当地时间 \(p.current.time) \(sky(p.current.weather_code)) \(p.current.temperature_2m)℃"]
++        for i in 0..<n {
++            let low=d.temperature_2m_min[i],high=d.temperature_2m_max[i]
++            guard low >= -100,high <= 80,low<=high,d.time[i].range(of:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",options:.regularExpression) != nil else{return nil}
++            var line="\(d.time[i]) \(sky(d.weather_code[i])) \(low)~\(high)℃"
++            if let a=d.precipitation_probability_max,a.indices.contains(i),let rain=a[i],(0...100).contains(rain){line+=" 最高降水概率\(rain)%"}
++            lines.append(line)
++        }
++        return lines.joined(separator:"\n")
++    }
++    static let missing="没有可用的本地预报。请用户在模型设置的当地天气中定位或在陪伴首页选城市，不要猜测所在地或天气。"
++    static let rule="仅在问天气时使用，回答时说明城市。若地点或日期不符，不可套用，请说明缺少对应预报。"
++    static func context(_ c:City?) async ->String {
++        guard let c else{return missing}
++        let data=await WeatherFeed110.shared.fetch(c)
++        return rule+(data ?? "\(c.name)预报获取失败，请提示检查网络后重试，禁止编造。")
++    }
++    static func enrich(_ text:String) async ->String {
++        guard asks(text),!UserDefaults.standard.bool(forKey:"xx.weather110.off") else{return text}
++        let result=await context(city)
++        return text+"\n\n[当地天气参考] "+result
++    }
++}
++
++private actor WeatherFeed110 {
++    static let shared=WeatherFeed110()
++    private var cache:(String,Date,String)?
++    private let session=URLSession(configuration:.ephemeral)
++    func fetch(_ city:Weather110.City) async ->String? {
++        if let (key,date,value)=cache,key==city.key,(0..<600).contains(Date().timeIntervalSince(date)){return value}
++        let path="https://api.open-meteo.com/v1/forecast?latitude=\(city.lat)&longitude=\(city.lon)&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max,weather_code,precipitation_probability_max&timezone=auto&forecast_days=5"
++        guard let url=URL(string:path),
++              let (data,res)=try? await session.data(for:URLRequest(url:url,timeoutInterval:4)),
++              (res as? HTTPURLResponse)?.statusCode==200,data.count<65536,
++              let value=Weather110.report(data,city) else{return nil}
++        cache=(city.key,Date(),value)
++        return value
++    }
++}
+diff --git a/app/project.yml b/app/project.yml
+index 21f4976..3638b1f 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -31,5 +31,5 @@ settings:
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "109"
++    CURRENT_PROJECT_VERSION: "110"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index d31e833..d36564e 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -44,5 +44,5 @@ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 109
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 110
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+ echo "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Omni.swift b/verification/Omni.swift
+index ea8b05a..ca5a015 100644
+--- a/verification/Omni.swift
++++ b/verification/Omni.swift
+@@ -4,4 +4,16 @@ import AVFoundation
+ @main struct CheckOmni {
+     static func main() throws {
++        let c=Weather110.City("广州",23.13,113.26)!
++        precondition(c.lat==23.1 && Weather110.City("北京",93,116)==nil)
++        precondition(Weather110.asks("明天要带伞吗") && !Weather110.asks("你好"))
++        let input=Data(#"{"current":{"time":"2026-12-30T20:00","temperature_2m":19.1,"weather_code":3},"daily":{"time":["2026-12-30","2026-12-31"],"temperature_2m_min":[12.9,16.7],"temperature_2m_max":[20.2,24.4],"weather_code":[51,3],"precipitation_probability_max":[null,55]}}"#.utf8)
++        let report=Weather110.report(input,c)!
++        precondition(report.contains("广州") && report.contains("55%") && Weather110.report(Data(),c)==nil)
++        for video in [true,false] {
++            let msg=OmniWire.config(model:"qwen3.8-omni-flash-realtime",voice:"Tina",target:OmniTarget(name:"测试",video:video),weather:report)
++            let cfg=msg["session"] as! [String:Any]
++            precondition((cfg["instructions"] as! String).contains(report))
++        }
++        print("Weather110 OK")
+         verify106()
+         verify107()
+@@ -10,5 +22,5 @@ import AVFoundation
+         precondition(Glow109("XX1-FF478F-76-50-0-3")==nil)
+         let pink=Glow109()
+-        precondition(pink.code=="XX1-FF478F-76-50-0" && Glow109(pink.code)==pink)
++        precondition(Glow109("XX1-FF478F-76-50-0")?.placement==0 && pink.code=="XX1-FF478F-76-50-0-1" && Glow109(pink.code)==pink)
+         precondition(Glow109("XX1-00ffaa-100-0-1")?.rainbow==true)
+         for bad in ["","XX1-zzzzzz-10-1-1","XX1-FFFFFF-101-40-0","XX1-000000-50-50-3"] {precondition(Glow109(bad)==nil)}
+diff --git a/verification/admin.cjs b/verification/admin.cjs
+index 4f89f19..7aea92d 100644
+--- a/verification/admin.cjs
++++ b/verification/admin.cjs
+@@ -9,7 +9,7 @@ const p=await b.newPage({viewport:{width:1190,height:720}});p.setDefaultTimeout(
+ p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.log(e.message))
+ await p.goto(url);await p.waitForSelector('#count:not(:empty)')
+-assert.equal(await p.inputValue('#themeCode'),'XX1-FF478F-76-50-0')
++assert.equal(await p.inputValue('#themeCode'),'XX1-FF478F-76-50-0-1')
+ await p.fill('#ink','#aabbcc');await p.fill('#gain','36');await p.fill('#speed','87');await p.check('#rainbow')
+-assert.equal(await p.inputValue('#themeCode'),'XX1-AABBCC-36-87-1')
++assert.equal(await p.inputValue('#themeCode'),'XX1-AABBCC-36-87-1-1')
+ await p.selectOption('#place','2');assert.equal(await p.inputValue('#themeCode'),'XX1-AABBCC-36-87-1-2')
+ console.log('109 · Mac theme code and RGB controls PASS')

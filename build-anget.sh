@@ -21,18 +21,19 @@ patch -f -F 0 -p1 < "$base/anget/Audio106.patch"
 patch -f -F 0 -p1 < "$base/anget/Calls107.patch"
 patch -f -F 0 -p1 < "$base/anget/Video108.patch"
 patch -f -F 0 -p1 < "$base/anget/Glow109.patch"
-swiftc -frontend -parse app/DshIOS/Call/VoiceCall.swift app/LiveActivity/CallLiveActivity.swift
+patch -f -F 0 -p1 < "$base/anget/Weather110.patch"
+swiftc -frontend -parse app/DshIOS/Views/Weather110.swift app/DshIOS/Models/{BotModel,ComposerModel}.swift app/DshIOS/Call/VoiceCall.swift app/LiveActivity/CallLiveActivity.swift
 swiftc -frontend -parse app/DshIOS/Views/{CloudMusic105,Media105,Routes105,ModelSettingsView,Anget,ExploreTabView,MarkdownView,VoiceSettings}.swift app/DshIOS/{Call/VoiceCallSettings,MiniApps/MiniAppScreen,Models/VoiceInput,Models/DeepSeekSpeech}.swift
 swiftc -frontend -parse app/DshIOS/Views/{Omni104,OmniWire,MainView,StarCompanion,StarMedia}.swift app/DshIOS/PhoneControl/AngetActions.swift app/LiveActivity/DshLiveActivity.swift app/DshIOS/LiveActivityController.swift
 swiftc -frontend -parse app/DshIOS/Views/{BotChatView,BotRoomView,ComposerView,ConversationView,TurnTail}.swift
-grep -q 'CURRENT_PROJECT_VERSION: "109"' app/project.yml
+grep -q 'CURRENT_PROJECT_VERSION: "110"' app/project.yml
 bash -n build-xingxian.sh
 test -s app/DshIOS/MiniApps/MiniAppExamples/anget-list/App.jsx
 echo "Source: $PWD"
 if [ "$mode" = check ]; then exit 0; fi
 swiftc app/DshIOS/Views/Routes105.swift verification/Route105.swift -o "$work/routes"
 "$work/routes"
-swiftc app/DshIOS/Views/OmniWire.swift verification/Omni.swift -o "$work/omni"
+swiftc app/DshIOS/Views/Weather110.swift app/DshIOS/Views/OmniWire.swift verification/Omni.swift -o "$work/omni"
 "$work/omni"
 swiftc app/DshIOS/MiniApps/AngetTemplateCopy.swift verification/templates.swift -o "$work/templates"
 "$work/templates"

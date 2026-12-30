@@ -1,3 +1,14 @@
+# 星弦 Pro 10.0 (110) · 当地天气与边缘流光默认
+
+基于 anget-v10-build109 提交 2332817ada0783b988c6f5af5b9a5850223a9931。构建脚本含 Weather110.patch。在干净目录使用完整 Xcode、XcodeGen 和 Node 24。
+
+- 新增 `Weather110.swift`：接入 Open-Meteo（约 0.1° 精度坐标，10 分钟缓存）提供当地当前气温与未来 5 天预报。
+- 文字会话（`ComposerModel`、`BotModel`、`v7.js`）与千问语音/视频（`Omni104`、`OmniWire`）共用同一份城市设置（`xx.weather110.city`）；避免把陪伴首页默认的香港误当成所在地。
+- 模型设置与千问语音/视频设置新增「当地天气」入口：支持一次定位、手动输入城市查找（定位被拒绝时也能用）、测试五天预报、清除城市，以及文字/通话开关。通话在拨号时取一次预报，通话中换城市需重拨生效。
+- 视频通话光影（`Glow109` 与 `Admin/index.html`）默认改为屏幕边缘粉色流光 `#FF478F`（`XX1-FF478F-76-50-0-1`），兼容旧 5 段主题码（默认底栏 `0`）。
+- 已通过检查：`SHA256SUMS`、`Weather110.patch` 源文件一致性、`swiftc -frontend -parse`、Swift 单元测试（含 `Weather110 OK`）、`companion` / `companion-regress` / `cache` / `layout` / `cover105` / `admin` 回归测试与媒体库恢复检查。
+- 待验证项：需在安装完整 Xcode、XcodeGen 与 Node 24 的机器上执行 `bash build-anget.sh build` 出包；定位权限弹窗、拒绝定位兜底、通话实测天气注入与真机粉色边缘流光仍待真机验证。以下保留上一版说明。
+
 # 星弦 Pro 10.0 (109) · 视频通话光影
 
 基于 anget-v10-build108 提交 ddf091bc5601fe473b68d257ae72bd8f8c9a7be5。构建脚本含 Glow109.patch。请核对并合入 107 和 108 编译产生的额外修复。在干净目录使用完整 Xcode、XcodeGen 和 Node 24。
