@@ -1,0 +1,1066 @@
+diff --git a/app/Companion/v7.js b/app/Companion/v7.js
+index 871f04a..1eb3e6a 100644
+--- a/app/Companion/v7.js
++++ b/app/Companion/v7.js
+@@ -63,4 +63,22 @@ messages=messages.filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.c
+ let busy=false, retryText='', pendingUser=false, chatAbort=null, autoVoice=localStorage.getItem('xx_speak')!=='off';
+ const selectedVoice=()=>Number(localStorage.getItem('xx_voice')||0);
++let recentCalls107=[];
++window.starCalls107=rows=>{
++ recentCalls107=rows.slice(0,50);
++ drawCalls107();
++};
++function drawCalls107(){
++ document.getElementById('calls107')?.remove();
++ if(!recentCalls107.length)return;
++ const box=$('msgs'),card=document.createElement('details');
++ card.id='calls107';card.className='msg';
++ const summary=document.createElement('summary');
++ summary.textContent=recentCalls107[0];card.append(summary);
++ for(const line of recentCalls107.slice(1)){
++  const p=document.createElement('p');p.textContent=line;card.append(p);
++ }
++ card.append(button('清空通话记录',()=>{if(confirm('清空弥音的通话记录？'))window.webkit.messageHandlers.star.postMessage({action:'clearCalls107'})}));
++ box.append(card);box.scrollTop=box.scrollHeight;
++}
+ function renderMsgs(){
+   const box=$('msgs');
+@@ -89,4 +107,5 @@ function renderMsgs(){
+     box.append(el);
+   });
++  drawCalls107();
+   box.scrollTop=box.scrollHeight;
+ }
+@@ -510,4 +529,5 @@ window.addEventListener('DOMContentLoaded',()=>{
+  [...actions.children].forEach((b,i)=>{
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'+['投喂','喝水','散步','休息','摸头','语音','视频','对话'][i];
++ if(i===6)b.setAttribute('aria-label','千问视频，默认后置摄像头');
+  b.addEventListener('click',catStatus)
+  });
+diff --git a/app/DshIOS/Call/VoiceCall.swift b/app/DshIOS/Call/VoiceCall.swift
+index 41483de..42cca20 100644
+--- a/app/DshIOS/Call/VoiceCall.swift
++++ b/app/DshIOS/Call/VoiceCall.swift
+@@ -179,4 +179,5 @@ final class CallCenter {
+     /// Call `sessionId`. Another call ends first; calling the same conversation again opens it.
+     func start(sessionId: String, botId: String?, title: String, app: AppModel) {
++        guard active || CallActivityBridge.onHangUp == nil else {return}
+         if let call, call.sessionId == sessionId, !call.ended {
+             expand()
+diff --git a/app/DshIOS/Views/ComposerView.swift b/app/DshIOS/Views/ComposerView.swift
+index c30de56..1cac8f5 100644
+--- a/app/DshIOS/Views/ComposerView.swift
++++ b/app/DshIOS/Views/ComposerView.swift
+@@ -157,4 +157,7 @@ struct ComposerView: View {
+         let trigger = activeTrigger
+         VStack(alignment: .leading, spacing: 8) {
++            if let bot=directBot {
++                BotCalls107(room:.bot(bot.id,model.sessionId)).id(CallRoom107.bot(bot.id,model.sessionId).key)
++            }
+             if let trigger {
+                 CandidatePanel(model: model, context: context, hit: trigger, pick: { pick($0, over: trigger) }, showAll: { refocus = true; browsing = trigger },
+@@ -178,6 +181,6 @@ struct ComposerView: View {
+                 ToolbarItem(placement: .topBarTrailing) {
+                     Menu {
+-                        Button { omni=OmniTarget(name:b.name,video:false,role:b.role) } label:{Label("千问语音",systemImage:"phone")}
+-                        Button { omni=OmniTarget(name:b.name,video:true,role:b.role) } label:{Label("千问视频",systemImage:"video")}
++                        Button { omni=OmniTarget(name:b.name,video:false,role:b.role,room:.bot(b.id,model.sessionId)) } label:{Label("千问语音",systemImage:"phone")}
++                        Button { omni=OmniTarget(name:b.name,video:true,role:b.role,room:.bot(b.id,model.sessionId)) } label:{Label("千问视频 · 后置镜头",systemImage:"video")}
+                         Button("原有语音线路",action:startCall).disabled(!callOffered)
+                     } label:{ Image(systemName:"phone.fill").frame(width:38,height:38) }
+@@ -187,5 +190,13 @@ struct ComposerView: View {
+             }
+         }
+-        .fullScreenCover(item:$omni){OmniScreen(target:$0)}
++        .fullScreenCover(item:$omni){ target in
++            OmniScreen(target:target, submit:{ text in
++                guard let bot=directBot, target.room == .bot(bot.id,model.sessionId),
++                      bot.sessionId == model.sessionId, composer.sessionId == model.sessionId,
++                      model.subagentAddress == nil else{return false}
++                composer.send(prompt:text,form:.voice)
++                return true
++            })
++        }
+         .task(id: pendingDraft) {
+             guard let pendingDraft else { return }
+diff --git a/app/DshIOS/Views/MainView.swift b/app/DshIOS/Views/MainView.swift
+index 9395025..ca504ca 100644
+--- a/app/DshIOS/Views/MainView.swift
++++ b/app/DshIOS/Views/MainView.swift
+@@ -60,5 +60,5 @@ struct MainView: View {
+         case .back: break
+         case .team: openBots([])
+-        case .callStarted(let video): omni=OmniTarget(name:"弥音",video:video,role:"温柔自然的陪伴助手")
++        case .callStarted(let video): omni=OmniTarget(name:"弥音",video:video,role:"温柔自然的陪伴助手",room:.companion)
+         case .audio: mediaPlayer.interruptForVoice()
+         case .space(let page): starPage = page
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+index 7c29ce1..4107bc8 100644
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -1,4 +1,5 @@
+ import SwiftUI
+ import Combine
++import ActivityKit
+ import AVFoundation
+ import CoreImage
+@@ -122,5 +123,57 @@ private struct OmniPreview:UIViewRepresentable {
+ 
+ @MainActor private final class OmniLine:ObservableObject {
+-    @Published var state="准备通话"
++    @Published var state="准备通话" { didSet { syncIsland() } }
++    @Published var connected:Date?
++    @Published var closeRequested=false
++    @Published var sentence=""
++    @Published var notice=""
++    @Published var islandNotice=""
++    private var spoken=Spoken107()
++    private var outgoing:OmniTarget?
++    private var activity:Activity<CallActivityAttributes>?
++    private var previous:CallActivityAttributes.ContentState?
++    private var transition:Task<Void,Never>?
++    private var dialing=Date()
++    private var submitted=0
++    func dispatch(_ text:String,via send:(String)->Bool)->Bool {
++        let prompt=text.trimmingCharacters(in:.whitespacesAndNewlines)
++        guard live,outgoing?.room?.botID != nil,!prompt.isEmpty else{return false}
++        guard send(prompt) else{notice="会话已变更，未发送";return false}
++        submitted+=1;notice="已提交给当前 Bot，请回对话查看执行进度"
++        sentence=""
++        return true
++    }
++    private func syncIsland(){
++        guard let target=outgoing else{return}
++        let phase:CallActivityAttributes.ContentState.Phase
++        if !live {phase = .connecting}
++        else if call.playing>0 {phase = .speaking}
++        else if call.waiting || state.contains("思考") || state.contains("回复中") {phase = .thinking}
++        else {phase = .listening}
++        let value=CallActivityAttributes.ContentState(phase:phase,muted:muted,startedAt:connected ?? dialing)
++        guard value != previous else{return}
++        let first=previous==nil
++        previous=value
++        let content=ActivityContent(state:value,staleDate:nil)
++        if first {
++            guard ActivityAuthorizationInfo().areActivitiesEnabled else{islandNotice="系统实时活动未开启";return}
++            for stale in Activity<CallActivityAttributes>.activities {Task{await stale.end(nil,dismissalPolicy:.immediate)}}
++            let attributes=CallActivityAttributes(title:target.video ? "星弦 · 视频通话":"星弦 · 语音通话",avatar:nil)
++            do {activity=try Activity.request(attributes:attributes,content:content)}
++            catch {islandNotice="实时活动不可用，通话仍可继续"}
++        } else if let activity {
++            let pendingUpdate=transition
++            transition=Task{await pendingUpdate?.value;await activity.update(content)}
++        }
++    }
++    private func closeIsland(){
++        CallActivityBridge.onToggleMute=nil
++        CallActivityBridge.onHangUp=nil
++        if let activity {
++            let pendingUpdate=transition
++            Task{await pendingUpdate?.value;await activity.end(nil,dismissalPolicy:.immediate)}
++        }
++        activity=nil;previous=nil;transition=nil
++    }
+     @Published var words=""
+     @Published var muted=false
+@@ -133,26 +186,20 @@ private struct OmniPreview:UIViewRepresentable {
+     private var socket:URLSessionWebSocketTask?
+     private var generation=UUID()
+-    private var tap=false,active=false,front=true
+-    private var heard=false,interrupted=false
++    private var tap=false,active=false,front=false
+     private var pending=0
+     @Published var meter=0.0
+     @Published var hint=""
+-    private var local=true, waiting=false, committing=false
+-    private var turn=OmniTurn106()
++    private var local=true
++    private var call=OmniCall106()
+     private var lastCapture=Date(),lastLoud=Date(),lastMeter=Date()
+     private var deadline:Date?
+-    private var pendingFrame:Data?
+-    private var playing=0,playEpoch=0,errors=0
++    private var playEpoch=0,errors=0
+     private var playbackDeadline:Date?
+-    private var receivedAudio=false
+-    private func resetTurn(){
+-        turn=OmniTurn106();pendingFrame=nil;heard=false
+-    }
++    private func publish(){muted=call.muted;words=call.words;state=call.state}
+     func pauseInput(){
+-        muted.toggle();meter=0;hint="";lastLoud=Date()
+-        if muted {
+-            if heard && !waiting {post(["type":"input_audio_buffer.clear"])}
+-            resetTurn()
+-        }
++        guard live else{return}
++        let clear=call.setMuted(!call.muted)
++        meter=0;hint="";lastLoud=Date();publish()
++        for event in clear {post(event)}
+     }
+     private func watchInput(_ id:UUID){
+@@ -163,11 +210,13 @@ private struct OmniPreview:UIViewRepresentable {
+                 guard let self,self.generation==id,self.live else{return}
+                 let now=Date()
++                self.call.tick(at:now)
++                if self.call.state != self.state {self.publish()}
+                 if let limit=self.deadline,now>limit {
+-                    self.finish(self.committing ? "音频未获千问确认，请重拨" : "千问未返回回复，请检查网络后重拨");return
++                    self.finish(self.call.committing ? "音频未获千问确认，请重拨" : "千问未返回回复，请检查网络后重拨");return
+                 }
+-                if let limit=self.playbackDeadline,now>limit,self.playing>0 {
++                if let limit=self.playbackDeadline,now>limit,self.call.playing>0 {
+                     self.finish("播放设备没有响应，请检查音频输出后重拨");return
+                 }
+-                if self.muted || self.waiting || self.playing>0 {self.lastLoud=now;continue}
++                if self.call.muted || self.call.holding(at:now) {self.lastLoud=now;continue}
+                 if now.timeIntervalSince(self.lastCapture)>4 {
+                     self.finish("未收到麦克风数据，请检查输入设备后重拨");return
+@@ -179,4 +228,16 @@ private struct OmniPreview:UIViewRepresentable {
+         }
+     }
++    private func apply(_ actions:[OmniCall106.Action]){
++        for action in actions {
++            switch action {
++            case .send(let event): post(event)
++            case .play(let data): play(data)
++            case .stopPlayback:
++                playEpoch+=1;playbackDeadline=nil;speaker.stop();speaker.play()
++            case .close(let message): finish(message);return
++            }
++        }
++        publish()
++    }
+     private func capture(_ data:Data?) {
+         lastCapture=Date()
+@@ -187,5 +248,4 @@ private struct OmniPreview:UIViewRepresentable {
+         }
+         errors=0
+-        if local && (waiting || playing>0) {return}
+         let db=OmniTurn106.level(data)
+         if db > -50 {lastLoud=lastCapture;hint=""}
+@@ -193,29 +253,20 @@ private struct OmniPreview:UIViewRepresentable {
+             lastMeter=lastCapture;meter=min(1,max(0,(db+65)/55))
+         }
+-        let chunk:Data
+-        var commit=false
+-        if local {
+-            let result=turn.ingest(data,db:db)
+-            guard let audio=result.audio else{return}
+-            if !heard {state="听到你了";words=""}
+-            chunk=audio;commit=result.commit
+-        } else {chunk=data}
+-        post(["type":"input_audio_buffer.append","audio":chunk.base64EncodedString()])
+-        heard=true
+-        if let frame=pendingFrame {
+-            pendingFrame=nil
+-            post(["type":"input_image_buffer.append","image":frame.base64EncodedString()])
+-        }
+-        if commit {
+-            resetTurn();meter=0;waiting=true;committing=true
+-            deadline=Date().addingTimeInterval(10);state="语音已发送"
+-            post(["type":"input_audio_buffer.commit"])
+-        }
++        let before=call.committing
++        apply(call.capture(data))
++        if call.committing && !before {meter=0;deadline=Date().addingTimeInterval(10)}
+     }
+     private let output=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
+     func finish(_ message:String="通话已结束"){
++        if let target=outgoing {
++            outgoing=nil
++            closeIsland()
++            CallNote107.save(target,connected:connected,tasks:submitted)
++            if target.room == .companion {XXPages.calls107()}
++        }
++        connected=nil;muted=false;sentence=""
+         generation=UUID(); live=false;busy=false;state=message
+-        resetTurn();waiting=false;committing=false;deadline=nil;playing=0;playEpoch+=1
+-        playbackDeadline=nil;meter=0;hint="";errors=0;receivedAudio=false
++        call.hangup();deadline=nil;playEpoch+=1
++        playbackDeadline=nil;meter=0;hint="";errors=0
+         socket?.cancel(with:.goingAway,reason:nil);socket=nil
+         if tap {engine.inputNode.removeTap(onBus:0);tap=false}
+@@ -234,7 +285,16 @@ private struct OmniPreview:UIViewRepresentable {
+         guard !busy else{return}
+         guard probe || !CallCenter.shared.active else {state="请先结束已有语音通话";return}
+-        let id=UUID();generation=id;busy=true;state="正在连接千问…";words="";heard=false;muted=false;front=true;interrupted=false;pending=0
++        if !probe {
++            guard CallActivityBridge.onHangUp == nil else{state="已有通话进行中";return}
++            if let refusal=Wellbeing.shared.callRefusal(botId:target.room?.botID){state=refusal;return}
++            outgoing=target;dialing=Date()
++            CallActivityBridge.onToggleMute={ [weak self] in self?.pauseInput() }
++            CallActivityBridge.onHangUp={ [weak self] in self?.finish();self?.closeRequested=true }
++        }
++        let id=UUID();generation=id;busy=true;state="正在连接千问…";words="";muted=false;front=false;pending=0
++        call=OmniCall106()
+         let defaults=UserDefaults.standard
+         local = !defaults.bool(forKey:"omni.cloudVAD")
++        call.local=local
+         let ws=defaults.string(forKey:"omni.workspace") ?? ""
+         var model=(defaults.string(forKey:"omni.model") ?? "qwen3-omni-flash-realtime-2025-09-15").trimmingCharacters(in:.whitespacesAndNewlines)
+@@ -286,33 +346,16 @@ private struct OmniPreview:UIViewRepresentable {
+                         finish("千问已连接，设备启动失败 · "+ns.domain+" "+String(ns.code));return
+                     }
+-                    live=true;state="正在聆听";watchInput(id)
+-                case "input_audio_buffer.committed":
+-                    heard=false
+-                    if local && committing {
+-                        committing=false;state="千问正在思考";deadline=Date().addingTimeInterval(24)
+-                        post(["type":"response.create"])
+-                    }
+-                case "input_audio_buffer.speech_started":
+-                    interrupted=true
+-                    if live {playEpoch+=1;playing=0;playbackDeadline=nil;speaker.stop();speaker.play()}
+-                    state="正在聆听";words=""
+-                case "input_audio_buffer.speech_stopped": state="正在思考…"
+-                case "response.created": interrupted=false;words="";receivedAudio=false;state="千问正在回复"
+-                case "response.audio.delta","response.output_audio.delta":
+-                    if live,!interrupted,let str=e["delta"] as? String {
+-                        guard let chunk=Data(base64Encoded:str,options:.ignoreUnknownCharacters) else{finish("回复编码异常");return}
+-                        if !chunk.isEmpty {play(chunk)}
+-                    }
+-                case "response.audio_transcript.delta","response.output_audio_transcript.delta":
+-                    if !interrupted {words += e["delta"] as? String ?? ""}
+-                case "response.done":
+-                    if let r=e["response"] as? [String:Any],r["status"] as? String == "failed" {finish("回复失败，请检查模型权限和余额");return}
+-                    waiting=false;deadline=nil
+-                    if !receivedAudio && !interrupted {state="本轮未返回语音，请再说一次"}
+-                    else if playing==0 {state="正在聆听"}
+-                case "error":
+-                    let code=(e["error"] as? [String:Any])?["code"] as? String ?? ""
+-                    finish("千问返回错误 "+String(code.prefix(48))+"，请检查密钥、模型和音色");return
+-                default:break
++                    connected=Date();live=true;state="正在聆听";watchInput(id)
++                case "conversation.item.input_audio_transcription.completed":
++                    if live,target.room?.botID != nil,let text=spoken.accept(e) {sentence=text;notice=""}
++                case "conversation.item.input_audio_transcription.failed":
++                    notice="语音转写失败，可手动填写指令"
++                default:
++                    let before=call.waiting
++                    apply(call.handle(e))
++                    if call.closed {return}
++                    if type=="input_audio_buffer.committed", before, !call.committing {deadline=Date().addingTimeInterval(24)}
++                    if type=="response.done" {deadline=nil}
++                    if call.playing>0 {deadline=Date().addingTimeInterval(24)}
+                 }
+             }
+@@ -323,5 +366,6 @@ private struct OmniPreview:UIViewRepresentable {
+     private func post(_ obj:[String:Any]){
+         guard let s=socket,let d=try? JSONSerialization.data(withJSONObject:obj) else{return}
+-        if pending>48 {finish("网络过慢，请重新连接");return}
++        // A 16 second sentence produces far more than 48 append packets.
++        if pending>480 {finish("网络过慢，请重新连接");return}
+         pending+=1
+         let id=generation
+@@ -344,9 +388,11 @@ private struct OmniPreview:UIViewRepresentable {
+         engine.prepare()
+         let capture=OmniCapture106()
+-        guard input.outputFormat(forBus:0).sampleRate>0 else{throw URLError(.cannotDecodeRawData)}
++        var rate=input.outputFormat(forBus:0).sampleRate
++        if rate<=0 {rate=input.inputFormat(forBus:0).sampleRate}
++        guard rate>0 else{throw URLError(.cannotDecodeRawData)}
+         input.installTap(onBus:0,bufferSize:1024,format:nil){ [weak self] buf,_ in
+             let chunk=capture.read(buf)
+             Task { @MainActor in
+-                guard let self,self.generation==id,self.live,!self.muted else{return}
++                guard let self,self.generation==id,self.live,!self.call.muted else{return}
+                 self.capture(chunk)
+             }
+@@ -354,10 +400,10 @@ private struct OmniPreview:UIViewRepresentable {
+         tap=true;try engine.start();speaker.play()
+         if video {
+-            try frames.setup(.front)
++            try frames.setup(.back)
+             let token=frames.token()
+             frames.begin(token){ [weak self] d in
+                 Task { @MainActor in
+-                    guard let self,self.generation==id,self.live,!self.muted else{return}
+-                    if !self.local || (!self.waiting && self.playing==0) {self.pendingFrame=d}
++                    guard let self,self.generation==id,self.live,!self.call.muted else{return}
++                    self.call.frame(d)
+                 }
+             }
+@@ -370,5 +416,4 @@ private struct OmniPreview:UIViewRepresentable {
+         let epoch=playEpoch
+         if !speaker.isPlaying {speaker.play()}
+-        receivedAudio=true;playing+=1;state="正在回答"
+         if local {deadline=Date().addingTimeInterval(24)}
+         playbackDeadline=max(Date(),playbackDeadline ?? Date().addingTimeInterval(5)).addingTimeInterval(Double(buf.frameLength)/output.sampleRate)
+@@ -376,15 +421,18 @@ private struct OmniPreview:UIViewRepresentable {
+             Task { @MainActor in
+                 guard let self,self.playEpoch==epoch,self.live else{return}
+-                self.playing-=1
+-                if self.playing==0 {
+-                    self.playbackDeadline=nil
+-                    if !self.waiting {self.state="正在聆听"}
+-                }
++                self.call.playedBack()
++                if self.call.playing==0 {self.playbackDeadline=nil}
++                self.publish()
+             }
+         }
+     }
+ }
++
+ struct OmniScreen:View {
+     let target:OmniTarget
++    var submit:((String)->Bool)? = nil
++    @State private var started=false
++    @State private var editing=false
++    @State private var draft=""
+     @StateObject private var line=OmniLine()
+     @Environment(\.dismiss) private var dismiss
+@@ -396,5 +444,10 @@ struct OmniScreen:View {
+             if line.preview {OmniPreview(session:line.frames.session).ignoresSafeArea()}
+             VStack(spacing:18) {
+-                Text(target.name).font(.title2.bold())
++                HStack {
++                    Image(systemName:target.video ? "video.fill":"phone.fill")
++                    Text(target.name).font(.title2.bold()).lineLimit(1)
++                    if let start=line.connected {Text(timerInterval:start...Date.distantFuture,countsDown:false).monospacedDigit().frame(width:80)}
++                }
++                if !line.islandNotice.isEmpty {Text(line.islandNotice).font(.caption)}
+                 Text(line.muted ? "已暂停上传":line.state).multilineTextAlignment(.center)
+                 Spacer()
+@@ -406,9 +459,19 @@ struct OmniScreen:View {
+                 Spacer()
+                 if !line.words.isEmpty {Text(line.words).lineLimit(5).truncationMode(.head).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))}
+-                if !line.busy {
+-                    Text(target.video ? "接通后将音频和约每秒一帧的画面发送给千问，返回语音与字幕。":"接通后将麦克风音频发送给千问，返回语音与字幕。").font(.footnote)
+-                    Button("千问通话设置"){settings=true}
+-                    Button(target.video ? "接通视频":"接通语音"){Task{await line.begin(target)}}.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(Color(red:0.22,green:0.16,blue:0.42))
++                if line.live,submit != nil {
++                    VStack(spacing:6) {
++                        if !line.notice.isEmpty {Text(line.notice).font(.caption)}
++                        Button {draft=line.sentence;editing=true} label:{
++                            HStack {
++                                Image(systemName:"checklist")
++                                Text(line.sentence.isEmpty ? "下达任务或创建子 Bot":line.sentence).lineLimit(2)
++                                Spacer()
++                                Image(systemName:"chevron.right")
++                            }.padding(14).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20))
++                        }
++                    }
+                 }
++                if !line.busy {Button("千问通话设置"){settings=true}}
++                else {Text(target.video ? "千问接收麦克风和约每秒一帧画面":"千问接收麦克风音频").font(.caption)}
+                 HStack(spacing:24){
+                     if line.live {
+@@ -416,11 +479,38 @@ struct OmniScreen:View {
+                         if target.video {Button {line.flip()} label:{Image(systemName:"camera.rotate").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel("切换镜头")}
+                     }
+-                    Button {line.finish();dismiss()} label:{Image(systemName:"phone.down.fill").frame(width:64,height:64).background(.red,in:Circle())}.accessibilityLabel("挂断").accessibilityAddTraits(.isButton)
++                    Button {line.finish();dismiss()} label:{
++                        VStack(spacing:5){
++                            Image(systemName:"phone.down.fill").font(.title2).frame(width:64,height:64).background(line.live ? Color.green:Color.red,in:Circle())
++                            Text(line.live ? "已接通 · 挂断":"未接通 · 关闭").font(.caption.bold())
++                        }
++                    }.accessibilityLabel(line.live ? "已接通，挂断":"未接通，取消并关闭")
+                 }
+             }.padding().shadow(radius:3)
+         }.foregroundStyle(.white).preferredColorScheme(.dark)
+         .sheet(isPresented:$settings){NavigationStack {OmniSettings().toolbar{Button("完成"){settings=false}}}}
++        .task {
++            guard !started,!Task.isCancelled else{return}
++            started=true
++            await line.begin(target)
++        }
++        .sheet(isPresented:$editing){
++            NavigationStack{
++                Form {
++                    Section("发给"+target.name) {
++                        TextField("输入任务或修改转写",text:$draft,axis:.vertical).lineLimit(2...6)
++                        Button("创建子 Bot"){draft="请创建一个子 Bot，职责如下："+draft}
++                    }
++                    Section {
++                        Button("确认发送给当前 Bot"){
++                            if let submit,line.dispatch(draft,via:submit){editing=false;draft=""}
++                        }.disabled(!line.live || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
++                    } footer:{Text("只发送上面的文字。任务进度和授权请求会显示在原对话里。")}
++                }.navigationTitle("确认指令").toolbar{Button("取消"){editing=false}}
++            }.presentationDetents([.medium,.large])
++        }
++        .onChange(of:line.live){_,live in if !live {editing=false}}
++        .onChange(of:line.closeRequested){_,close in if close {editing=false;dismiss()}}
+         .onDisappear{line.finish()}
+-        .onChange(of:phase){_,p in if p == .background {line.finish("已转入后台，通话结束")}}
++        .onChange(of:phase){_,p in if p == .background && (target.video || !line.live) {line.finish("已转入后台，通话结束")}}
+         .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){ note in
+             guard line.busy else { return }
+@@ -565,2 +655,39 @@ enum Qwen105 {
+     }
+ }
++
++struct BotCalls107: View {
++    let room:CallRoom107
++    @AppStorage private var data:Data
++    @State private var show=false
++    init(room:CallRoom107) {
++        self.room=room
++        _data=AppStorage(wrappedValue:Data(),room.key)
++    }
++    var body:some View {
++        let rows=(try? JSONDecoder().decode([CallNote107].self,from:data)) ?? []
++        if let latest=rows.first {
++            Button {show=true} label:{
++                HStack {
++                    Image(systemName:latest.video ? "video.fill":"phone.fill")
++                    Text(latest.label).lineLimit(1)
++                    Spacer()
++                    Text(latest.ended,style:.time)
++                    Image(systemName:"chevron.right")
++                }.font(.caption).padding(.horizontal,12).frame(minHeight:36)
++            }.sheet(isPresented:$show){
++                NavigationStack {
++                    List(rows){ note in
++                        VStack(alignment:.leading) {
++                            Text(note.label)
++                            Text(note.ended.formatted()).foregroundStyle(.secondary).font(.caption)
++                        }
++                    }.navigationTitle("本会话通话记录")
++                    .toolbar {
++                        ToolbarItem(placement:.cancellationAction){Button("完成"){show=false}}
++                        ToolbarItem(placement:.destructiveAction){Button("清空",role:.destructive){show=false;data=Data()}}
++                    }
++                }.presentationDetents([.medium,.large])
++            }
++        }
++    }
++}
+diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
+index 09ac6fe..6c45966 100644
+--- a/app/DshIOS/Views/OmniWire.swift
++++ b/app/DshIOS/Views/OmniWire.swift
+@@ -7,5 +7,9 @@ enum OmniWire {
+         if model.hasPrefix("qwen3.8") || model.hasPrefix("qwen3.5") {
+             cfg.removeValue(forKey:"voice")
+-            cfg["audio"]=["input":["format":["type":"pcm","sample_rate":16000]],"output":["voice":voice,"format":["type":"pcm","sample_rate":24000]]] as [String:Any]
++            cfg["audio"]=["input":["format":["type":"pcm","sample_rate":16000,"sample_format":"s16le","channels":1,"packing":"interleaved","channel_layout":"mono"]],"output":["voice":voice,"format":["type":"pcm","sample_rate":24000]]] as [String:Any]
++        }
++        if target.room?.botID != nil {
++            cfg["input_audio_transcription"]=["model":"qwen3-asr-flash-realtime"]
++            cfg["instructions"]=(cfg["instructions"] as? String ?? "")+"用户需要执行任务或创建子 Bot 时，提醒用户在通话中确认指令交给当前 Bot。不要声称自己已经执行。"
+         }
+         if local {cfg["turn_detection"]=NSNull()}
+@@ -29,4 +33,5 @@ struct OmniTarget: Identifiable {
+     let video: Bool
+     var role = ""
++    var room:CallRoom107? = nil
+ }
+ 
+@@ -93,2 +98,245 @@ struct OmniTurn106 {
+     }
+ }
++
++enum CallRoom107: Codable, Equatable {
++    case companion
++    case bot(String, String)
++    var key: String {
++        switch self {
++        case .companion: return "xx.calls107.companion"
++        case let .bot(id,session): return "xx.calls107.bot."+Data(id.utf8).base64EncodedString()+"."+Data(session.utf8).base64EncodedString()
++        }
++    }
++    var botID: String? { if case let .bot(id,_) = self {return id};return nil }
++}
++
++struct CallNote107: Codable, Identifiable {
++    let id:UUID
++    let video:Bool
++    let ended:Date
++    let seconds:Int?
++    let tasks:Int
++    var label:String {
++        let length=seconds.map{String(format:"%02d:%02d",$0/60,$0%60)} ?? "未接通"
++        return (video ? "视频通话":"语音通话")+" · "+length+(tasks>0 ? " · 已提交 \(tasks) 条指令":"")
++    }
++    static func read(_ room:CallRoom107, defaults:UserDefaults = .standard)->[Self] {
++        guard let data=defaults.data(forKey:room.key) else{return []}
++        return (try? JSONDecoder().decode([Self].self,from:data)) ?? []
++    }
++    static func save(_ target:OmniTarget, connected:Date?, tasks:Int, now:Date=Date(), defaults:UserDefaults = .standard) {
++        guard let room=target.room else{return}
++        var list=read(room,defaults:defaults)
++        guard !list.contains(where:{$0.id==target.id}) else{return}
++        list.insert(Self(id:target.id,video:target.video,ended:now,seconds:connected.map{max(0,Int(now.timeIntervalSince($0)))},tasks:tasks),at:0)
++        if let data=try? JSONEncoder().encode(Array(list.prefix(50))) {defaults.set(data,forKey:room.key)}
++    }
++}
++
++struct Spoken107 {
++    private var ids=Set<String>()
++    mutating func accept(_ event:[String:Any])->String? {
++        guard event["type"] as? String == "conversation.item.input_audio_transcription.completed",
++              let raw=event["transcript"] as? String else{return nil}
++        let text=raw.trimmingCharacters(in:.whitespacesAndNewlines)
++        guard !text.isEmpty else{return nil}
++        if let id=event["item_id"] as? String ?? event["event_id"] as? String,!ids.insert(id).inserted{return nil}
++        return String(text.prefix(4000))
++    }
++}
++
++// Call rules shared by the phone and the offline regression. Local mode lets the
++// phone end a sentence, then waits for input_audio_buffer.committed before
++// response.create. Upload stays paused until the reply has finished playing.
++struct OmniCall106 {
++    enum Action {
++        case send([String: Any])
++        case play(Data)
++        case stopPlayback
++        case close(String)
++    }
++    var local = true
++    private(set) var state = "正在聆听"
++    private(set) var words = ""
++    private(set) var heard = false
++    private(set) var waiting = false
++    private(set) var committing = false
++    private(set) var playing = 0
++    private(set) var closed = false
++    private(set) var muted = false
++    private var turn = OmniTurn106()
++    private var pendingFrame: Data?
++    private var audioSent = false
++    private var interrupted = false
++    private var receivedAudio = false
++    private var replied = false
++    private var holdUntil: Date?
++    private let cooldown: TimeInterval = 0.45
++
++    func holding(at now: Date = Date()) -> Bool {
++        waiting || playing > 0 || (holdUntil.map { now < $0 } ?? false)
++    }
++
++    mutating func resetTurn() {
++        turn = OmniTurn106()
++        pendingFrame = nil
++        heard = false
++    }
++
++    mutating func hangup() {
++        closed = true
++        resetTurn()
++        waiting = false
++        committing = false
++        playing = 0
++        holdUntil = nil
++        pendingFrame = nil
++    }
++
++    mutating func setMuted(_ value: Bool) -> [[String: Any]] {
++        muted = value
++        guard value else { return [] }
++        let clear = heard && !waiting
++        resetTurn()
++        return clear ? [["type": "input_audio_buffer.clear"]] : []
++    }
++
++    mutating func capture(_ data: Data, at now: Date = Date()) -> [Action] {
++        guard !closed, !muted else { return [] }
++        if local && holding(at: now) { return [] }
++        let db = OmniTurn106.level(data)
++        let chunk: Data
++        var commit = false
++        if local {
++            let result = turn.ingest(data, db: db)
++            guard let audio = result.audio else { return [] }
++            if !heard { state = "听到你了"; words = "" }
++            chunk = audio
++            commit = result.commit
++        } else {
++            chunk = data
++        }
++        var actions: [Action] = [.send(["type": "input_audio_buffer.append", "audio": chunk.base64EncodedString()])]
++        heard = true
++        audioSent = true
++        if let frame = pendingFrame {
++            pendingFrame = nil
++            actions.append(.send(["type": "input_image_buffer.append", "image": frame.base64EncodedString()]))
++        }
++        if commit {
++            resetTurn()
++            waiting = true
++            committing = true
++            replied = false
++            receivedAudio = false
++            state = "语音已发送"
++            actions.append(.send(["type": "input_audio_buffer.commit"]))
++        }
++        return actions
++    }
++
++    /// Keeps the newest JPEG. It is sent only with a later audio packet, and never
++    /// before this call has uploaded audio.
++    mutating func frame(_ jpeg: Data, at now: Date = Date()) {
++        guard !closed, !muted else { return }
++        if !local || !holding(at: now) { pendingFrame = jpeg }
++    }
++
++    mutating func handle(_ event: [String: Any], at now: Date = Date()) -> [Action] {
++        guard !closed, let type = event["type"] as? String else { return [] }
++        switch type {
++        case "input_audio_buffer.committed":
++            heard = false
++            guard local, committing else { return [] }
++            committing = false
++            state = "千问正在思考"
++            return [.send(["type": "response.create"])]
++        case "input_audio_buffer.speech_started":
++            // Manual mode owns the turn. A server speech event must not cancel the reply
++            // or put the call back into listening.
++            guard !local else { return [] }
++            interrupted = true
++            playing = 0
++            state = "正在聆听"
++            words = ""
++            return [.stopPlayback]
++        case "input_audio_buffer.speech_stopped":
++            guard !local else { return [] }
++            state = "正在思考…"
++            return []
++        case "response.created":
++            interrupted = false
++            words = ""
++            state = "千问正在回复"
++            return []
++        case "response.audio.delta", "response.output_audio.delta":
++            guard let text = event["delta"] as? String else { return [] }
++            guard let chunk = Data(base64Encoded: text, options: .ignoreUnknownCharacters) else {
++                closed = true
++                return [.close("回复编码异常")]
++            }
++            guard !chunk.isEmpty else { return [] }
++            if interrupted && !local { return [] }
++            interrupted = false
++            receivedAudio = true
++            replied = true
++            playing += 1
++            holdUntil = nil
++            state = "正在回答"
++            return [.play(chunk)]
++        case "response.audio_transcript.delta", "response.output_audio_transcript.delta":
++            if !interrupted || local { words += event["delta"] as? String ?? "" }
++            return []
++        case "response.done":
++            if let response = event["response"] as? [String: Any], response["status"] as? String == "failed" {
++                closed = true
++                return [.close("回复失败，请检查模型权限和余额")]
++            }
++            committing = false
++            if receivedAudio {
++                waiting = false
++                if playing == 0 { settle(at: now) }
++            } else if replied || waiting {
++                // Audio can still arrive after response.done. Keep the microphone paused
++                // briefly so a late packet is not mixed into the next sentence.
++                holdUntil = now.addingTimeInterval(1.2)
++                state = "千问正在回复"
++            } else {
++                waiting = false
++            }
++            return []
++        case "error":
++            let code = (event["error"] as? [String: Any])?["code"] as? String ?? ""
++            closed = true
++            return [.close("千问返回错误 " + String(code.prefix(48)) + "，请检查密钥、模型和音色")]
++        default:
++            return []
++        }
++    }
++
++    mutating func playedBack(at now: Date = Date()) {
++        playing = max(0, playing - 1)
++        if playing == 0 { settle(at: now) }
++    }
++
++    /// Called once a second. Ends the short grace period after a reply with no audio yet.
++    mutating func tick(at now: Date = Date()) {
++        guard !closed, waiting, !committing, !receivedAudio, playing == 0 else { return }
++        guard let until = holdUntil, now >= until else { return }
++        waiting = false
++        holdUntil = now.addingTimeInterval(cooldown)
++        state = "本轮未返回语音，请再说一次"
++    }
++
++    private mutating func settle(at now: Date) {
++        guard playing == 0 else { return }
++        if receivedAudio {
++            waiting = false
++            receivedAudio = false
++            holdUntil = now.addingTimeInterval(cooldown)
++            state = "正在聆听"
++        } else if !waiting {
++            state = "正在聆听"
++        }
++    }
++}
+diff --git a/app/DshIOS/Views/StarCompanion.swift b/app/DshIOS/Views/StarCompanion.swift
+index a8f09bb..9ff944e 100644
+--- a/app/DshIOS/Views/StarCompanion.swift
++++ b/app/DshIOS/Views/StarCompanion.swift
+@@ -100,5 +100,5 @@ final class XXNoRedirect: NSObject, URLSessionTaskDelegate {
+ 
+ @MainActor final class XXPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
+-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { (webView as? AngetWeb)?.resetInsets() }
++    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { (webView as? AngetWeb)?.resetInsets(); XXPages.calls107(webView) }
+     var wasVisible = true
+     private var keyObserver: NSObjectProtocol?
+@@ -167,4 +167,11 @@ extension Notification.Name {
+ enum XXPages {
+     static let views = NSHashTable<WKWebView>.weakObjects()
++    @MainActor static func calls107(_ page:WKWebView?=nil) {
++        let rows=CallNote107.read(.companion).map{$0.ended.formatted(date:.abbreviated,time:.shortened)+" · "+$0.label}
++        guard let data=try? JSONEncoder().encode(rows) else{return}
++        for web in page.map({[$0]}) ?? views.allObjects where web.url?.isFileURL == true && web.url?.lastPathComponent=="mio-full.html" {
++            web.evaluateJavaScript("window.starCalls107?.("+String(decoding:data,as:UTF8.self)+")",completionHandler:nil)
++        }
++    }
+     static func leaveAll() {
+         for web in views.allObjects {
+@@ -331,4 +338,5 @@ extension EnvironmentValues {
+         let exit: StarExit
+         switch object["action"] {
++        case "clearCalls107": UserDefaults.standard.removeObject(forKey:CallRoom107.companion.key); XXPages.calls107();return
+         case "vitals": CatBridge.update(object["text"] ?? ""); return
+         case "back": exit = .back
+diff --git a/app/LiveActivity/CallLiveActivity.swift b/app/LiveActivity/CallLiveActivity.swift
+index ec58390..8f98e73 100644
+--- a/app/LiveActivity/CallLiveActivity.swift
++++ b/app/LiveActivity/CallLiveActivity.swift
+@@ -99,6 +99,6 @@ private struct CallMark: View {
+                     .strokeBorder(state.phase == .speaking ? CallTint.spot : .clear, lineWidth: max(2, size * 0.07))
+             } else {
+-                Circle().fill(state.phase == .speaking ? CallTint.spot : Color.white.opacity(0.16))
+-                Image(systemName: "waveform")
++                Circle().fill(state.phase == .connecting ? Color.red : Color.green)
++                Image(systemName: state.phase == .speaking ? "waveform" : "pawprint.fill")
+                     .font(.system(size: size * 0.46, weight: .bold))
+                     .foregroundStyle(.white)
+@@ -144,6 +144,11 @@ private struct CallElapsed: View {
+ 
+     var body: some View {
+-        Text(timerInterval: state.startedAt...Date.distantFuture, countsDown: false)
+-            .multilineTextAlignment(alignment)
++        if state.phase == .connecting {
++            Text("连接中").foregroundStyle(.red)
++        } else {
++            Text(timerInterval: state.startedAt...Date.distantFuture, countsDown: false)
++                .foregroundStyle(.green)
++                .multilineTextAlignment(alignment)
++        }
+     }
+ }
+diff --git a/app/project.yml b/app/project.yml
+index 3358068..781b30a 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -31,5 +31,5 @@ settings:
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "106"
++    CURRENT_PROJECT_VERSION: "107"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index ba16297..ce70704 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -44,5 +44,5 @@ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 106
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 107
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+ echo "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Omni.swift b/verification/Omni.swift
+index cac634a..acc32fb 100644
+--- a/verification/Omni.swift
++++ b/verification/Omni.swift
+@@ -4,4 +4,6 @@ import AVFoundation
+     static func main() throws {
+         verify106()
++        verify107()
++        verifyCall106()
+         let format=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
+         let data=Data([0,128,0,0,255,127])
+@@ -53,2 +55,166 @@ func verify106() {
+     print("106 · mono/stereo, changed input rates, pre-roll, silence and two automatic turns PASS")
+ }
++
++func verify107(){
++    let suite=UUID().uuidString
++    let store=UserDefaults(suiteName:suite)!
++    defer {store.removePersistentDomain(forName:suite)}
++    let a=CallRoom107.bot("a","s"),b=CallRoom107.bot("b","s")
++    let target=OmniTarget(name:"弥音",video:true,room:a)
++    let now=Date()
++    for _ in 0..<2 {CallNote107.save(target,connected:now.addingTimeInterval(-72),tasks:1,now:now,defaults:store)}
++    let notes=CallNote107.read(a,defaults:store)
++    precondition(notes.count==1 && notes[0].label.contains("01:12"))
++    for room in [b,.companion,.bot("a","s2")] {precondition(CallNote107.read(room,defaults:store).isEmpty)}
++    CallNote107.save(OmniTarget(name:"弥音",video:false,room:.companion),connected:nil,tasks:0,defaults:store)
++    precondition(CallNote107.read(.companion,defaults:store)[0].seconds==nil)
++    var input=Spoken107()
++    let event=["type":"conversation.item.input_audio_transcription.completed","item_id":"1","transcript":" 创建一个子 Bot "]
++    precondition(input.accept(["type":"response.audio_transcript.done","transcript":"ignore"])==nil)
++    precondition(input.accept(event)=="创建一个子 Bot" && input.accept(event)==nil)
++    let cfg=OmniWire.config(model:"qwen3.8-omni-flash-realtime",voice:"Tina",target:target)
++    precondition((cfg["session"] as! [String:Any])["input_audio_transcription"] != nil)
++    print("107 · room isolation, duplicate finish, duration, input-only transcript and bot ASR PASS")
++}
++
++func tone106(_ ms: Int) -> Data {
++var out = Data()
++for i in 0..<(ms * 16) {
++    var sample = Int16(3200.0 * sin(Double(i) * 0.17)).littleEndian
++    withUnsafeBytes(of: &sample) { out.append(contentsOf: $0) }
++}
++return out
++}
++
++func silence106(_ ms: Int) -> Data { Data(count: ms * 32) }
++
++func kinds(_ actions: [OmniCall106.Action]) -> [String] {
++actions.compactMap {
++    if case .send(let event) = $0 { return event["type"] as? String }
++    return nil
++}
++}
++
++func feed(_ call: inout OmniCall106, _ pcm: Data, at start: Date, frame: Data? = nil) -> [OmniCall106.Action] {
++var actions: [OmniCall106.Action] = []
++var offset = 0
++var step = 0
++while offset < pcm.count {
++    let end = min(pcm.count, offset + 640)
++    let now = start.addingTimeInterval(Double(step) * 0.02)
++    if let frame { call.frame(frame, at: now) }
++    actions += call.capture(pcm.subdata(in: offset..<end), at: now)
++    offset = end
++    step += 1
++}
++return actions
++}
++
++func delta(_ pcm: Data) -> [String: Any] {
++["type": "response.audio.delta", "delta": pcm.base64EncodedString()]
++}
++
++func verifyCall106() {
++    let origin = Date(timeIntervalSince1970: 1_800_000_000)
++    let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
++    for name in ["弥音", "Bot"] {
++        let target = OmniTarget(name: name, video: true, role: "测试")
++        let config = OmniWire.config(model: "qwen3.8-omni-flash-realtime", voice: "Tina", target: target, local: true)
++        let session = config["session"] as! [String: Any]
++        precondition(session["turn_detection"] is NSNull, name)
++        let input = ((session["audio"] as! [String: Any])["input"] as! [String: Any])["format"] as! [String: Any]
++        precondition(input["sample_rate"] as? Int == 16000)
++        precondition((session["instructions"] as? String)?.contains(name) == true)
++
++        var call = OmniCall106()
++        precondition(feed(&call, silence106(1200), at: origin).isEmpty, "\(name) silence")
++        call.frame(jpeg, at: origin)
++        precondition(call.capture(silence106(20), at: origin).isEmpty)
++
++        for round in 1...2 {
++            let start = origin.addingTimeInterval(Double(round) * 10)
++            let sent = feed(&call, tone106(800), at: start, frame: jpeg) + feed(&call, silence106(900), at: start.addingTimeInterval(1))
++            let order = kinds(sent)
++            precondition(order.first == "input_audio_buffer.append", "\(name) round \(round)")
++            precondition(order.last == "input_audio_buffer.commit")
++            precondition(order.filter { $0 == "input_audio_buffer.commit" }.count == 1)
++            let audioAt = order.firstIndex(of: "input_audio_buffer.append")!
++            let imageAt = order.firstIndex(of: "input_image_buffer.append")!
++            precondition(imageAt > audioAt, "\(name) camera frame follows audio")
++            precondition(call.waiting && call.committing && call.state == "语音已发送")
++
++            let held = feed(&call, tone106(400), at: start.addingTimeInterval(3))
++            precondition(held.isEmpty, "\(name) waits before reply")
++
++            let committed = call.handle(["type": "input_audio_buffer.committed"], at: start.addingTimeInterval(3))
++            precondition(kinds(committed) == ["response.create"])
++            precondition(call.handle(["type": "input_audio_buffer.committed"], at: start).isEmpty)
++
++            _ = call.handle(["type": "response.created"], at: start)
++            // A server speech event in local mode must not cancel the reply.
++            precondition(call.handle(["type": "input_audio_buffer.speech_started"], at: start).isEmpty)
++            let reply = tone106(40)
++            let played = call.handle(delta(reply), at: start)
++            precondition(played.contains { if case .play = $0 { return true }; return false })
++            precondition(call.state == "正在回答" && call.playing == 1)
++            _ = call.handle(["type": "response.audio_transcript.delta", "delta": "你好"], at: start)
++            precondition(call.words == "你好")
++            _ = call.handle(["type": "response.done", "response": ["status": "completed"]], at: start)
++            precondition(feed(&call, tone106(300), at: start.addingTimeInterval(4)).isEmpty, "\(name) playback holds upload")
++            call.playedBack(at: start.addingTimeInterval(4))
++            precondition(call.playing == 0 && call.state == "正在聆听" && !call.waiting)
++            // Speaker tail is ignored, then the next sentence can start.
++            precondition(call.capture(tone106(20), at: start.addingTimeInterval(4.1)).isEmpty)
++        }
++    }
++
++    // response.done before audio keeps the microphone closed, then late audio plays.
++    var late = OmniCall106()
++    let t = origin.addingTimeInterval(100)
++    _ = feed(&late, tone106(700), at: t)
++    _ = feed(&late, silence106(900), at: t.addingTimeInterval(1))
++    _ = late.handle(["type": "input_audio_buffer.committed"], at: t)
++    _ = late.handle(["type": "response.created"], at: t)
++    _ = late.handle(["type": "response.done", "response": ["status": "completed"]], at: t)
++    precondition(late.waiting)
++    precondition(feed(&late, tone106(400), at: t.addingTimeInterval(2)).isEmpty)
++    let latePlay = late.handle(delta(tone106(40)), at: t.addingTimeInterval(2.1))
++    precondition(latePlay.contains { if case .play = $0 { return true }; return false })
++    late.playedBack(at: t.addingTimeInterval(2.2))
++    precondition(late.state == "正在聆听" && !late.waiting)
++
++    // A finished reply with no audio returns to listening instead of staying stuck.
++    var quiet = OmniCall106()
++    _ = feed(&quiet, tone106(700), at: t)
++    _ = feed(&quiet, silence106(900), at: t.addingTimeInterval(1))
++    _ = quiet.handle(["type": "input_audio_buffer.committed"], at: t)
++    _ = quiet.handle(["type": "response.created"], at: t)
++    _ = quiet.handle(["type": "response.done", "response": ["status": "completed"]], at: t)
++    quiet.tick(at: t.addingTimeInterval(2))
++    precondition(!quiet.waiting && quiet.state == "本轮未返回语音，请再说一次")
++
++    // Errors and hangup stop the call. Later audio is not uploaded.
++    var failed = OmniCall106()
++    let closed = failed.handle(["type": "error", "error": ["code": "invalid_api_key"]], at: t)
++    precondition(closed.contains { if case .close = $0 { return true }; return false })
++    precondition(failed.closed && feed(&failed, tone106(700), at: t).isEmpty)
++
++    var hung = OmniCall106()
++    _ = feed(&hung, tone106(300), at: t)
++    hung.hangup()
++    precondition(hung.closed && feed(&hung, tone106(800), at: t).isEmpty)
++    precondition(hung.handle(["type": "input_audio_buffer.committed"], at: t).isEmpty)
++
++    // Cloud mode still streams continuously and drops audio after a barge-in.
++    var cloud = OmniCall106()
++    cloud.local = false
++    let streamed = feed(&cloud, tone106(200), at: t)
++    precondition(kinds(streamed).allSatisfy { $0 == "input_audio_buffer.append" })
++    _ = cloud.handle(["type": "response.created"], at: t)
++    _ = cloud.handle(delta(tone106(20)), at: t)
++    let barge = cloud.handle(["type": "input_audio_buffer.speech_started"], at: t)
++    precondition(barge.contains { if case .stopPlayback = $0 { return true }; return false })
++    precondition(cloud.handle(delta(tone106(20)), at: t).isEmpty)
++
++    print("106 · Miyin and Bot two turns, commit order, camera frames, playback hold, silence, hangup and errors PASS")
++}
+diff --git a/verification/companion.cjs b/verification/companion.cjs
+index 7beb96d..4c09118 100644
+--- a/verification/companion.cjs
++++ b/verification/companion.cjs
+@@ -49,4 +49,8 @@ await run("openApp('拾笺');$('note').value='</textarea><b>内容</b>';$('note'
+ assert.equal(await run("$('note').value"),'</textarea><b>内容</b>');
+ await run("window.embeddedStar=true;startCall(true)");
++await run("window.starCalls107(['语音通话 · 00:12']);renderMsgs()");
++assert(await run("document.querySelectorAll('#calls107').length===1 && !JSON.stringify(historyForModel()).includes('00:12')"));
++await run("window.starCalls107([])");
++assert(await run("!document.getElementById('calls107')"));
+ assert(await run('!stream&&events.at(-1).action==="callStarted"&&events.at(-1).video==="1"'));
+ await run("startCall(false)");
