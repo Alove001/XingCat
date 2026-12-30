@@ -10,16 +10,38 @@ index fab1b0e..1f31935 100644
  }
  struct CatGlass: ViewModifier {
 diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
-index 4107bc8..b84fd48 100644
+index 4107bc8..2d42834 100644
 --- a/app/DshIOS/Views/Omni104.swift
 +++ b/app/DshIOS/Views/Omni104.swift
-@@ -444,11 +444,19 @@ struct OmniScreen:View {
-             if line.preview {OmniPreview(session:line.frames.session).ignoresSafeArea()}
-             VStack(spacing:18) {
+@@ -439,24 +439,57 @@ struct OmniScreen:View {
+     @Environment(\.scenePhase) private var phase
+     @State private var settings=false
++    @State private var immersive=false
++    @Environment(\.verticalSizeClass) private var vertical
++    @Environment(\.accessibilityReduceMotion) private var reduceMotion
++    private var hiddenChrome:Bool { target.video && line.live && immersive }
++    private var shortVideo:Bool {target.video && vertical == .compact}
++    private func toggleChrome(){
++        guard target.video,line.live else{return}
++        withAnimation(reduceMotion ? nil : .easeInOut(duration:0.2)){immersive.toggle()}
++    }
+     var body:some View {
+         ZStack {
+             LinearGradient(colors:[Color.indigo.opacity(0.65),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+-            if line.preview {OmniPreview(session:line.frames.session).ignoresSafeArea()}
+-            VStack(spacing:18) {
 -                HStack {
 -                    Image(systemName:target.video ? "video.fill":"phone.fill")
 -                    Text(target.name).font(.title2.bold()).lineLimit(1)
 -                    if let start=line.connected {Text(timerInterval:start...Date.distantFuture,countsDown:false).monospacedDigit().frame(width:80)}
++            if line.preview {
++                OmniPreview(session:line.frames.session).ignoresSafeArea()
++                    .onTapGesture{toggleChrome()}
++                LinearGradient(colors:[.black.opacity(0.58),.clear,.clear,.black.opacity(0.68)],startPoint:.top,endPoint:.bottom)
++                    .ignoresSafeArea().allowsHitTesting(false)
++            }
++            VStack(spacing:shortVideo ? 5 : 14) {
++                if !hiddenChrome {
 +                HStack(spacing:12) {
 +                    VStack(alignment:target.video ? .leading : .center,spacing:6) {
 +                        HStack {
@@ -32,21 +54,60 @@ index 4107bc8..b84fd48 100644
 +                    }
 +                    if target.video {
 +                        Spacer(minLength:0)
-+                        VideoCat108(mood:.choose(live:line.live,busy:line.busy,muted:line.muted,state:line.state,words:line.words))
++                        if line.live {
++                            Button(action:toggleChrome){Image(systemName:"arrow.up.left.and.arrow.down.right").frame(width:44,height:44).background(.thinMaterial,in:Circle())}
++                                .accessibilityLabel("收起通话界面")
++                        }
 +                    }
                  }
 -                if !line.islandNotice.isEmpty {Text(line.islandNotice).font(.caption)}
 -                Text(line.muted ? "已暂停上传":line.state).multilineTextAlignment(.center)
-                 Spacer()
+-                Spacer()
++                }
++                if target.video {
++                    FloatingVideoPet108(mood:.choose(live:line.live,busy:line.busy,muted:line.muted,state:line.state,words:line.words),toggle:toggleChrome)
++                        .frame(minHeight:66)
++                } else {
++                    Spacer()
++                    CatMark().frame(width:116,height:116).clipShape(Circle())
++                    Spacer()
++                }
++                if !hiddenChrome {
                  if line.live {
-@@ -456,5 +464,5 @@ struct OmniScreen:View {
+                     ProgressView(value:line.meter).tint(.mint).frame(width:148).accessibilityLabel("麦克风音量")
                      if !line.hint.isEmpty {Text(line.hint).font(.footnote).multilineTextAlignment(.center)}
                  }
 -                if !line.preview {CatMark().frame(width:116,height:116).clipShape(Circle())}
-+                if !target.video {CatMark().frame(width:116,height:116).clipShape(Circle())}
-                 Spacer()
-                 if !line.words.isEmpty {Text(line.words).lineLimit(5).truncationMode(.head).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))}
-@@ -692,2 +700,41 @@ struct BotCalls107: View {
+-                Spacer()
+-                if !line.words.isEmpty {Text(line.words).lineLimit(5).truncationMode(.head).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))}
++                if !line.words.isEmpty && !(shortVideo && submit != nil) {Text(line.words).lineLimit(shortVideo ? 1 : (target.video ? 3 : 5)).truncationMode(.head).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))}
+                 if line.live,submit != nil {
+                     VStack(spacing:6) {
+@@ -473,9 +506,14 @@ struct OmniScreen:View {
+                 }
+                 if !line.busy {Button("千问通话设置"){settings=true}}
+-                else {Text(target.video ? "千问接收麦克风和约每秒一帧画面":"千问接收麦克风音频").font(.caption)}
++                else if !shortVideo {Text(target.video ? "千问接收麦克风和约每秒一帧画面":"千问接收麦克风音频").font(.caption)}
++                }
+                 HStack(spacing:24){
++                    if hiddenChrome {
++                        Button(action:toggleChrome){Image(systemName:"arrow.down.right.and.arrow.up.left").frame(width:48,height:48).background(.thinMaterial,in:Circle())}
++                            .accessibilityLabel("恢复通话界面")
++                    }
+                     if line.live {
+                         Button {line.pauseInput()} label:{Image(systemName:line.muted ? "mic.slash.fill":"mic.fill").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel(line.muted ? "恢复上传":"暂停上传")
+-                        if target.video {Button {line.flip()} label:{Image(systemName:"camera.rotate").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel("切换镜头")}
++                        if target.video && !hiddenChrome {Button {line.flip()} label:{Image(systemName:"camera.rotate").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel("切换镜头")}
+                     }
+                     Button {line.finish();dismiss()} label:{
+@@ -486,5 +524,5 @@ struct OmniScreen:View {
+                     }.accessibilityLabel(line.live ? "已接通，挂断":"未接通，取消并关闭")
+                 }
+-            }.padding().shadow(radius:3)
++            }.padding(.horizontal,16).padding(.vertical,shortVideo ? 2 : 14).shadow(radius:3)
+         }.foregroundStyle(.white).preferredColorScheme(.dark)
+         .sheet(isPresented:$settings){NavigationStack {OmniSettings().toolbar{Button("完成"){settings=false}}}}
+@@ -692,2 +730,68 @@ struct BotCalls107: View {
      }
  }
 +
@@ -88,11 +149,38 @@ index 4107bc8..b84fd48 100644
 +        .accessibilityHint(small ? "轻点放大":"轻点缩小")
 +    }
 +}
++
++private struct FloatingVideoPet108:View {
++    let mood:VideoMood108
++    let toggle:()->Void
++    @State private var dock=PetDock108()
++    @GestureState private var shift=CGSize.zero
++    @Environment(\.accessibilityReduceMotion) private var still
++    var body:some View {
++        GeometryReader { proxy in
++            let bounds=proxy.size
++            let side:CGFloat=bounds.height<116 ? 54 : 80
++            ZStack(alignment:.topLeading){
++                Color.clear.contentShape(Rectangle()).onTapGesture(perform:toggle).accessibilityHidden(true)
++                VideoCat108(mood:mood)
++                    .position(dock.point(in:bounds,side:side,shift:shift))
++                    .simultaneousGesture(DragGesture(minimumDistance:8,coordinateSpace:.global)
++                        .updating($shift){value,position,_ in position=value.translation}
++                        .onEnded{value in
++                            withAnimation(still ? nil : .spring(response:0.32,dampingFraction:0.82)){
++                                dock.settle(in:bounds,side:side,shift:value.translation)
++                            }
++                        })
++                    .accessibilityAction(named:Text("移动到另一侧")){dock.right.toggle()}
++            }
++        }
++    }
++}
 diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
-index 6c45966..7985d17 100644
+index 6c45966..2d54650 100644
 --- a/app/DshIOS/Views/OmniWire.swift
 +++ b/app/DshIOS/Views/OmniWire.swift
-@@ -341,2 +341,38 @@ struct OmniCall106 {
+@@ -341,2 +341,55 @@ struct OmniCall106 {
      }
  }
 +
@@ -131,6 +219,23 @@ index 6c45966..7985d17 100644
 +        }
 +    }
 +}
++
++struct PetDock108 {
++    var right=true
++    var bottom=false
++    func point(in size:CGSize, side:CGFloat, shift:CGSize)->CGPoint {
++        func axis(_ length:CGFloat,_ far:Bool,_ change:CGFloat)->CGFloat {
++            let edge=min(length/2,side/2+6)
++            return min(length-edge,max(edge,(far ? length-edge:edge)+change))
++        }
++        return CGPoint(x:axis(size.width,right,shift.width),y:axis(size.height,bottom,shift.height))
++    }
++    mutating func settle(in size:CGSize,side:CGFloat,shift:CGSize) {
++        let p=point(in:size,side:side,shift:shift)
++        if size.width>side+12 {right=p.x>=size.width/2}
++        if size.height>side+12 {bottom=p.y>=size.height/2}
++    }
++}
 diff --git a/app/project.yml b/app/project.yml
 index 781b30a..6930c8b 100644
 --- a/app/project.yml
@@ -154,7 +259,7 @@ index ce70704..55f6055 100755
  mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
  echo "$root/XingXian-Pro-v10-unsigned.ipa"
 diff --git a/verification/Omni.swift b/verification/Omni.swift
-index acc32fb..06d1bf7 100644
+index acc32fb..9260215 100644
 --- a/verification/Omni.swift
 +++ b/verification/Omni.swift
 @@ -1,2 +1,3 @@
@@ -167,7 +272,7 @@ index acc32fb..06d1bf7 100644
 +        verify108()
          verifyCall106()
          let format=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
-@@ -219,2 +221,24 @@ func verifyCall106() {
+@@ -219,2 +221,34 @@ func verifyCall106() {
      print("106 · Miyin and Bot two turns, commit order, camera frames, playback hold, silence, hangup and errors PASS")
  }
 +
@@ -190,6 +295,16 @@ index acc32fb..06d1bf7 100644
 +    let count=CGImageSourceGetCount(source)
 +    precondition(count>1)
 +    for i in 0..<count {precondition(CGImageSourceCreateImageAtIndex(source,i,nil) != nil)}
++    var dock=PetDock108()
++    for size in [CGSize(width:320,height:400),CGSize(width:710,height:66),CGSize(width:390,height:490)] {
++        for shift in [CGSize(width:-900,height:900),CGSize(width:900,height:-900)] {
++            dock.settle(in:size,side:54,shift:shift)
++            let p=dock.point(in:size,side:54,shift:.zero)
++            precondition(p.x>=33 && p.x<=size.width-33 && p.y>=33 && p.y<=size.height-33)
++            precondition(dock.right == (shift.width>0))
++        }
++    }
++    print("108 · floating pet safe bounds and corner snapping PASS")
 +    print("108 · video moods, pause, clear, GIF decoding PASS",count)
 +}
 diff --git a/verification/check_ipa.py b/verification/check_ipa.py
