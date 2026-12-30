@@ -1,0 +1,862 @@
+diff --git a/app/Companion/v7.css b/app/Companion/v7.css
+index 1419118..0a602ca 100644
+--- a/app/Companion/v7.css
++++ b/app/Companion/v7.css
+@@ -128,2 +128,4 @@ body.typing #chat.on{padding-top:calc(env(safe-area-inset-top) + 56px)}
+ #chat #attach104[hidden],#chat #compose104 [hidden]{display:none!important}
+ #chat #attach104{padding:10px;border-radius:24px;background:#171723b0;backdrop-filter:blur(26px)}
++#person,#homevid,#wbg,.pagebg,.pagebg *,img.bg{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-user-drag:none}
++body:not(.typing) #chat.on{padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
+diff --git a/app/Companion/v7.js b/app/Companion/v7.js
+index a49f220..0b78a57 100644
+--- a/app/Companion/v7.js
++++ b/app/Companion/v7.js
+@@ -412,4 +412,12 @@ function cityMenu(){
+   $('wcity').value=idx<0?'saved':String(idx);
+ }
++document.addEventListener('DOMContentLoaded',()=>{
++const chatPanel110=document.getElementById('chat');
++if(chatPanel110)new MutationObserver(()=>{
++ window.webkit?.messageHandlers?.star?.postMessage({action:'chat110',open:chatPanel110.classList.contains('on')?'1':'0'});
++}).observe(chatPanel110,{attributes:true,attributeFilter:['class']});
++document.addEventListener('contextmenu',e=>{if(e.target.closest('#person,#homevid,#wbg,.pagebg,.bg'))e.preventDefault()},true);
++setInterval(()=>{if(!document.hidden && $('home').style.display!=='none')loadWeather()},300000);
++});
+ const weatherFlights=new Map()
+ function weatherKey(c){return [Number(c[1]),Number(c[2])].join(',')}
+@@ -422,5 +430,5 @@ function validWeather(d){
+ }
+ async function weatherData(c){
+-  const cached=weatherSnapshot(c,900000),k=weatherKey(c)
++  const cached=weatherSnapshot(c,300000),k=weatherKey(c)
+   if(cached)return cached
+   if(weatherFlights.has(k))return weatherFlights.get(k)
+diff --git a/app/DshIOS/LiveActivityController.swift b/app/DshIOS/LiveActivityController.swift
+index 8881dea..32c386b 100644
+--- a/app/DshIOS/LiveActivityController.swift
++++ b/app/DshIOS/LiveActivityController.swift
+@@ -3,4 +3,5 @@ import Foundation
+ import Observation
+ import SwiftUI
++import UIKit
+ 
+ /// Mirrors agent work onto one Live Activity while the user is away from it: the phone's own
+@@ -18,5 +19,5 @@ final class LiveActivityController {
+ 
+     /// Work that runs longer than this gets an activity even if the app stays on screen.
+-    private static let startDelay = Duration.seconds(10)
++    private static let startDelay = Duration.seconds(1)
+ 
+     static let shared = LiveActivityController()
+@@ -84,5 +85,6 @@ final class LiveActivityController {
+         // Before the pass below, so it reads the blocks of the session followed now. The pass
+         // reads the session list too: a change there comes back here to follow another.
+-        hold(Self.runningSessions(in: app).first?.id)
++        // Keep the last turn available until its terminal status has been read.
++        hold(Self.runningSessions(in: app).first?.id ?? (activity != nil ? held?.sessionId : nil))
+         let held = held
+         // A voice call has its own activity (`CallActivity`): the agent's waits until it ends.
+@@ -116,4 +118,6 @@ final class LiveActivityController {
+ 
+     private func apply(_ next: State?) {
++        var next=next
++        next?.pet110=UserDefaults.standard.string(forKey:"xx.pet110").map{String($0.prefix(1))}
+         wanted = next
+         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+@@ -130,5 +134,5 @@ final class LiveActivityController {
+             let idleAt = Date.now
+             pendingFinish = Task { [weak self] in
+-                try? await Task.sleep(for: .seconds(6))
++                try? await Task.sleep(for: .seconds(2))
+                 guard !Task.isCancelled else { return }
+                 self?.pendingFinish = nil
+@@ -140,5 +144,5 @@ final class LiveActivityController {
+         pendingFinish = nil
+         if let activity, activity.activityState == .active {
+-            next.startedAt = last?.startedAt ?? next.startedAt
++            if last?.sessionId==next.sessionId {next.startedAt = last?.startedAt ?? next.startedAt}
+             guard next != last else { return }
+             // A new step of the same session waits its turn; anything else goes at once.
+@@ -209,9 +213,11 @@ final class LiveActivityController {
+            case .assistant(let turn,_,_,let end)?=model.items.last, let end, end>=state.startedAt {
+             switch model.turnInfo[turn]?.closedKind {
+-            case "error": state.detail="处理失败 · 打开会话查看原因"
++            case "error": state.success110=false;state.detail="处理失败 · 打开会话查看原因"
+             case "aborted","interrupted": state.detail="任务已停止"
+-            default: state.detail="已完成 · 打开会话查看结果"
++            case "completed": state.success110=true;state.detail="已完成 · 打开会话查看结果"
++            default: break
+             }
+         }
++        hold(nil)
+         state.step = nil
+         state.stepSymbol = nil
+@@ -221,5 +227,12 @@ final class LiveActivityController {
+         let policy: ActivityUIDismissalPolicy = onScreen ? .after(.now.addingTimeInterval(12)) : .after(.now.addingTimeInterval(5 * 60))
+         if !onScreen { finished = activity }
+-        Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: policy) }
++        let result=ActivityContent(state:state,staleDate:nil)
++        Task {
++            if result.state.success110 != nil {
++                await activity.update(result)
++                try? await Task.sleep(for:.seconds(3))
++            }
++            await activity.end(result,dismissalPolicy:policy)
++        }
+     }
+ 
+@@ -266,4 +279,16 @@ final class LiveActivityController {
+             return nil
+         }
++        if let model=held,model.sessionId==state.sessionId,!model.todos.isEmpty {
++            state.done110=model.todos.filter{$0.status=="completed"}.count
++            state.total110=model.todos.count
++        }
++        if let bot=app.botTeam.botOwning(state.sessionId) {
++            state.title=String(bot.name.prefix(32))+" · "+String(state.title.prefix(55))
++            if !UserDefaults.standard.bool(forKey:"xx.hideBot110") {
++                state.avatar110=thumbnail110(bot,app)
++            }
++        }
++        if let detail=state.detail {state.detail=String(detail.unicodeScalars.prefix(240))}
++        if ((try? JSONEncoder().encode(state).count) ?? 4096)>3650 {state.avatar110=nil}
+         busy.remove(state.sessionId)
+         state.others = busy.count
+@@ -271,4 +296,15 @@ final class LiveActivityController {
+     }
+ 
++    private static var lastIcon110:(String,Data)?
++    private static func thumbnail110(_ bot:BotInfo,_ app:AppModel)->Data? {
++        let key="\(bot.id)-\(bot.name)-\(bot.avatarImage?.hashValue ?? 0)"
++        if let (old,data)=lastIcon110,old==key {return data}
++        let avatar=BotAvatar(bot:bot,size:28).environment(app).frame(width:28,height:28)
++        guard let image=ImageRenderer(content:avatar).uiImage ?? bot.avatarImage.flatMap(BotPicture.image),
++              let bytes=image.jpegData(compressionQuality:0.53),bytes.count<1550 else{return nil}
++        lastIcon110=(key,bytes)
++        return bytes
++    }
++
+     private static func runningSessions(in app: AppModel) -> [SessionSummary] {
+         app.sessions.values.filter { $0.running && !$0.isSubagent }.sorted { $0.updatedAt > $1.updatedAt }
+diff --git a/app/DshIOS/Views/BotChatView.swift b/app/DshIOS/Views/BotChatView.swift
+index be638df..f3411b8 100644
+--- a/app/DshIOS/Views/BotChatView.swift
++++ b/app/DshIOS/Views/BotChatView.swift
+@@ -24,9 +24,11 @@ struct BotChatView: View {
+                 nameplate: AnyView(Button { studioOpen = true } label: { BotNameplate(bot: bot) }
+                     .buttonStyle(.plain).accessibilityHint("打开智能体空间")),
+-                accessory: AnyView(BotPending(bot: bot)),
++                accessory: AnyView(VStack(spacing:4){FestivalWish110(bot:bot);BotPending(bot: bot)}),
+                 menu: { model, tools in AnyView(BotChatMenu(target: .bot(bot.id), model: model, tools: tools)) },
+                 tools: true
+             ))
+             .id(bot.sessionId)
++            .environment(\.wallBot110,bot.id)
++            .toolbar(.hidden,for:.tabBar)
+             .environment(\.botTimeline, BotTimeline(hiddenTurns: team.hiddenTurns(of: bot), earlierFrom: bot.parts.isEmpty || bot.followsCleanPart ? nil : bot.sessionId, showsThinking: team.showsThinking, sessionId: bot.sessionId, ownsFailure: BotFailureCard.shows(bot, in: team)))
+             .environment(\.botComposer, .bot(bot.id))
+@@ -732,4 +734,5 @@ private struct BotStudio: View {
+         ScrollView {
+             VStack(alignment: .leading, spacing: 16) {
++                WallpaperPicker110(bot:bot)
+                 HStack(spacing: 12) {
+                     BotAvatar(bot: current, size: 48, live: true)
+diff --git a/app/DshIOS/Views/BotViews.swift b/app/DshIOS/Views/BotViews.swift
+index 26c0ce9..12d7de7 100644
+--- a/app/DshIOS/Views/BotViews.swift
++++ b/app/DshIOS/Views/BotViews.swift
+@@ -44,4 +44,5 @@ struct BotAvatar: View {
+             }
+         }
++        .overlay(alignment:.topTrailing) {if bot != nil && size>=30 {FestivalBadge110(size:size)}}
+         .accessibilityHidden(true)
+     }
+@@ -213,4 +214,9 @@ struct BotHomeView: View {
+     /// Opens a chat or a group from the search page, which is over the list and not in its stack.
+     var open: (BotRoute) -> Void = { _ in }
++    var ai110:(String?)->Void = {_ in}
++    @Environment(\.tabDrawer) private var drawer110
++    @State private var models110=false
++    @State private var pet110=false
++    @FocusState private var focus110:Bool
+     @State private var lane = 0
+     @State private var creating: CreateKind?
+@@ -240,5 +246,5 @@ struct BotHomeView: View {
+         let team = app.botTeam
+         Group {
+-            if team.status == .ready {
++            if team.status == .ready || searchActive {
+                 list
+             } else {
+@@ -252,8 +258,19 @@ struct BotHomeView: View {
+         .onAppear { Wellbeing.shared.offerNotice() }
+         .toolbar {
+-            if let openDrawer { ToolbarItem(placement: .topBarLeading) { DrawerButton(action: openDrawer) } }
+-            if team.status == .ready {
++            ToolbarItem(placement:.topBarLeading) {
++                Button {
++                    searchActive.toggle()
++                    if !searchActive {query=""}
++                } label:{Image(systemName:searchActive ? "xmark" : "magnifyingglass").frame(width:32,height:32)}
++                .accessibilityLabel(searchActive ? "取消搜索" : "聚合搜索")
++            }
+                 ToolbarItem(placement: .topBarTrailing) {
+                     Menu {
++                        Button { ai110(nil) } label:{Label("AI 会话",systemImage:"bubble.left.and.text.bubble.right")}
++                        Button { models110=true } label:{Label("模型与密钥",systemImage:"key")}
++                        Button { pet110=true } label:{Label("灵动岛与节日",systemImage:"pawprint")}
++                        if let openDrawer {Button("侧边栏",action:openDrawer)}
++                        else if let drawer110 {Button("侧边栏"){drawer110.open()}}
++                        Divider()
+                         Button { creating = .bot } label: { Label("新建 Bot", systemImage: "person.badge.plus") }
+                         Button { creating = .room } label: { Label("新建群聊", systemImage: "person.2") }
+@@ -261,9 +278,10 @@ struct BotHomeView: View {
+                         Divider()
+                         Button { settingsOpen = true } label: { Label("团队设置", systemImage: "gearshape") }
+-                    } label: { Image(systemName: "ellipsis") }
++                    } label: { Image(systemName: "ellipsis").frame(width:32,height:32) }
+                     .accessibilityLabel("更多操作")
+                 }
+-            }
+         }
++        .sheet(isPresented:$models110){SheetStack {StarModels()}.settingsStyle().sheetNotices()}
++        .sheet(isPresented:$pet110){SheetStack {PetOptions110()}.settingsStyle()}
+         .sheet(item: $creating) { kind in
+             Group {
+@@ -357,17 +375,17 @@ struct BotHomeView: View {
+     }
+ 
+-    /// The system's search field is in the bar above the list, out of sight until the list is
+-    /// pulled down, as the 会话 tab's is; what is typed turns the list into the matches.
++    /// The leading search button opens one search across chats and AI session titles.
+     private var list: some View {
+         List {
++            if searchActive {
++                Section("AI 会话") {
++                    Button("全部会话与新建"){ai110(nil)}
++                    ForEach(sessions110) { item in
++                        Button {ai110(item.id)} label:{Label(app.title(of:item.id),systemImage:"text.bubble").lineLimit(1)}
++                    }
++                }
++            }
+             if needle.isEmpty {
+                 if !searchActive {
+-                    StarHub(create: { creating = .bot }, group: {
+-                        if app.botTeam.bots.count < 2 {
+-                            app.showToast("先添加第二个 Bot，再选择群聊成员。")
+-                            creating = .bot
+-                        } else { creating = .room }
+-                    })
+-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                     Picker("会话筛选", selection: $lane) {
+                         Text("全部").tag(0)
+@@ -376,5 +394,5 @@ struct BotHomeView: View {
+                     }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                 }
+-                rows
++                if searchActive {searchRows} else {rows}
+                 if app.botTeam.emptied, app.botTeam.rooms.isEmpty { emptyTeam }
+             } else { searchRows }
+@@ -384,7 +402,18 @@ struct BotHomeView: View {
+         .tabEdgesSoftened()
+ 
+-        .searchable(text: $query, isPresented: $searchActive, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索 Bot、群聊和聊天记录")
+-        .textInputAutocapitalization(.never)
+-        .autocorrectionDisabled()
++        .safeAreaInset(edge:.top){
++            if searchActive {
++                TextField("搜索 Bot、群聊、聊天记录及 AI 会话",text:$query)
++                    .textInputAutocapitalization(.never).autocorrectionDisabled()
++                    .focused($focus110).onAppear{focus110=true}
++                    .padding(12).background(.thinMaterial,in:Capsule()).padding(.horizontal).padding(.bottom,6)
++            }
++        }
++    }
++
++    private var sessions110:[SessionSummary] {
++        let all=app.workspaces.flatMap {app.sessions(in:$0)} + app.sessions(in:nil)
++        let matches=all.filter {needle.isEmpty || app.title(of:$0.id).localizedCaseInsensitiveContains(needle)}
++        return needle.isEmpty ? Array(matches.prefix(4)) : matches
+     }
+ 
+@@ -453,5 +482,5 @@ struct BotHomeView: View {
+             }
+         }
+-        if botList.isEmpty && roomList.isEmpty && hits.isEmpty && roomHits.isEmpty {
++        if !needle.isEmpty && sessions110.isEmpty && botList.isEmpty && roomList.isEmpty && hits.isEmpty && roomHits.isEmpty {
+             Section { Text("没有找到「\(query)」").font(.footnote).foregroundStyle(Palette.secondary).listRowBackground(Color.clear) }
+         }
+@@ -475,5 +504,5 @@ struct BotHomeView: View {
+         let entries = ((lane == 2 ? [] : singles) + (lane == 1 ? [] : groups)).sorted(by: team.listOrder)
+         if entries.isEmpty && lane == 2 {
+-            Text("暂无群聊。点上方「组群聊」邀请 2 至 12 个 Bot。").font(.subheadline).foregroundStyle(.secondary)
++            Text("暂无群聊。点右上角「…」→「新建群聊」邀请 2 至 12 个 Bot。").font(.subheadline).foregroundStyle(.secondary)
+         }
+         if let reason = team.readOnly {
+diff --git a/app/DshIOS/Views/ConversationView.swift b/app/DshIOS/Views/ConversationView.swift
+index bba2c8a..75c1997 100644
+--- a/app/DshIOS/Views/ConversationView.swift
++++ b/app/DshIOS/Views/ConversationView.swift
+@@ -443,4 +443,5 @@ struct ConversationView: View {
+                 nameplate.padding(.horizontal, 48).padding(.top, 5).padding(.bottom, 6)
+                     .frame(maxWidth: .infinity)
++                    .background(.ultraThinMaterial)
+             }
+         }
+diff --git a/app/DshIOS/Views/Festival110.swift b/app/DshIOS/Views/Festival110.swift
+new file mode 100644
+index 0000000..78f31cf
+--- /dev/null
++++ b/app/DshIOS/Views/Festival110.swift
+@@ -0,0 +1,27 @@
++import Foundation
++enum Festival110 {
++    static func day(_ date:Date,zone:TimeZone = .current)->(String,String)? {
++        var solar=Calendar(identifier:.gregorian)
++        solar.timeZone=zone
++        let m=solar.component(.month,from:date),d=solar.component(.day,from:date)
++        let weekday=solar.component(.weekday,from:date)
++        if m==11 && weekday==5 && (22...28).contains(d){return ("感恩节","🍁")}
++        if m==9 && weekday==2 && d<=7{return ("美国劳动节","🌻")}
++        if m==5 && weekday==2 && d+7>31{return ("美国阵亡将士纪念日","🕊️")}
++        let days:[Int:(String,String)]=[101:("元旦","🎉"),214:("情人节","💗"),501:("劳动节","🌷"),601:("儿童节","🎈"),701:("香港回归纪念日","🌺"),704:("美国独立日","🎆"),1001:("国庆节","🏮"),1031:("万圣节","🎃"),1220:("澳门回归纪念日","🪷"),1225:("圣诞节","🎄"),1231:("跨年夜","✨")]
++        if let day=days[m*100+d]{return day}
++        var lunar=Calendar(identifier:.chinese)
++        lunar.timeZone=zone
++        let lc=lunar.dateComponents([.month,.day,.isLeapMonth],from:date)
++        if lc.isLeapMonth==true{return nil}
++        switch (lc.month ?? 0)*100+(lc.day ?? 0) {
++        case 101...103:return ("春节","🧧")
++        case 115:return ("元宵节","🏮")
++        case 505:return ("端午节","🐲")
++        case 707:return ("七夕","💞")
++        case 815:return ("中秋节","🌕")
++        case 909:return ("重阳节","🍂")
++        default:return nil
++        }
++    }
++}
+diff --git a/app/DshIOS/Views/MainView.swift b/app/DshIOS/Views/MainView.swift
+index ca504ca..5ad4ba5 100644
+--- a/app/DshIOS/Views/MainView.swift
++++ b/app/DshIOS/Views/MainView.swift
+@@ -480,4 +480,5 @@ struct MainView: View {
+             navigationMark += 1
+             selection = nil
++            if tab == .sessions && !sessionsSideBySide {tab = .bot}
+         }
+     }
+@@ -664,5 +665,5 @@ struct MainView: View {
+         if !placeRestored {
+             placeRestored = true
+-            restorePlace()
++            // Start in companion unless launched through a specific route.
+             LaunchTrace.log("launch place: \(selection.map { "session \($0)" } ?? (botOpen ? "bots" : "sessions list"))")
+         }
+@@ -1198,5 +1199,5 @@ struct MainView: View {
+             }
+         }, set: { picked in
+-            tab = picked == .bot && lastAgentWasSession && tab != .sessions ? .sessions : picked
++            tab = picked
+         })
+     }
+@@ -1204,12 +1205,4 @@ struct MainView: View {
+     @ViewBuilder private var agentSpace: some View {
+         VStack(spacing: 0) {
+-            if (tab == .sessions ? sessionsPath.isEmpty : botPath.isEmpty) || sessionsSideBySide {
+-                Picker("智能体视图", selection: Binding(get: { tab == .sessions }, set: { sessions in
+-                    tab = sessions ? .sessions : .bot
+-                })) {
+-                    Text("Bot 与群聊").tag(false)
+-                    Text("AI 会话").tag(true)
+-                }.pickerStyle(.segmented).frame(minHeight: 44).padding(.horizontal, 16)
+-            }
+             if tab == .sessions {
+                 Group { if sessionsSideBySide { sessionsSplit } else { sessionsStack } }
+@@ -1218,5 +1211,7 @@ struct MainView: View {
+                     .modifier(BotAccessCover())
+             }
+-        }.tabBarEdgeForNotices()
++        }
++        .toolbar(chatOpen110 ? .hidden : .visible, for:.tabBar)
++        .tabBarEdgeForNotices()
+     }
+ 
+@@ -1242,4 +1237,8 @@ struct MainView: View {
+     }
+ 
++    @State private var mioChat110=false
++    private var chatOpen110:Bool {
++        (tab == .companion && mioChat110) || (!sessionsSideBySide && ((tab == .bot && !botPath.isEmpty) || (tab == .sessions && !sessionsPath.isEmpty)))
++    }
+     private var tabLayout: some View {
+         TabView(selection: dockSelection) {
+@@ -1250,4 +1249,6 @@ struct MainView: View {
+             .ignoresSafeArea(.container,edges:.vertical)
+             .toolbarBackground(.hidden,for:.tabBar)
++            .toolbar(mioChat110 ? .hidden : .visible,for:.tabBar)
++            .onReceive(NotificationCenter.default.publisher(for:Notification.Name("xx.chat110"))){mioChat110=$0.object as? Bool ?? false}
+             .tabItem { Label("陪伴", systemImage: "heart") }.tag(HomeTab.companion)
+             agentSpace.tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
+@@ -1260,5 +1261,5 @@ struct MainView: View {
+         }
+         .safeAreaInset(edge: .bottom, spacing: 0) {
+-            if tab != .media { StarMiniPlayer(player:mediaPlayer) { tab = .media } }
++            if !chatOpen110 && tab != .media { StarMiniPlayer(player:mediaPlayer) { tab = .media } }
+         }
+         .onReceive(NotificationCenter.default.publisher(for:Shelf105.arrival)){_ in
+@@ -1448,4 +1449,9 @@ struct MainView: View {
+ 
+     /// The Bot list, with a Bot's chat or a group pushed on it.
++    private func openAI110(_ id:String?) {
++        tab = .sessions
++        if let id {selection=id;showInTabs(id)}
++        else {sessionsPath.removeAll();selection=nil}
++    }
+     private func botStack(openDrawer: (() -> Void)?) -> some View {
+         NavigationStack(path: $botPath) { botList(openDrawer: openDrawer, path: $botPath) }
+@@ -1453,6 +1459,5 @@ struct MainView: View {
+ 
+     private func botList(openDrawer: (() -> Void)?, path: Binding<[BotRoute]>) -> some View {
+-        BotHomeView(openDrawer: openDrawer, open: { path.wrappedValue = [$0] })
+-            .modifier(TabDrawerButton())
++        BotHomeView(openDrawer: openDrawer, open: { path.wrappedValue = [$0] }, ai110: openAI110)
+             .navigationDestination(for: BotRoute.self) { route in
+                 botPage(route)
+@@ -1468,5 +1473,5 @@ struct MainView: View {
+     private var botSplit: some View {
+         NavigationSplitView(columnVisibility: $botColumns) {
+-            BotHomeView(openDrawer: nil, selection: Binding(get: { botPath.first }, set: { route in botPath = route.map { [$0] } ?? [] }), open: { botPath = [$0] })
++            BotHomeView(openDrawer: nil, selection: Binding(get: { botPath.first }, set: { route in botPath = route.map { [$0] } ?? [] }), open: { botPath = [$0] }, ai110: openAI110)
+                 // Widths as the split view's (`split`): a width that follows the fold hangs it. The
+                 // width measured inside them (`ListWidth`).
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+index 860d91f..d4de867 100644
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -326,5 +326,6 @@ private struct OmniPreview:UIViewRepresentable {
+         }
+         let includeWeather = !probe && !defaults.bool(forKey:"xx.weather110.noCall")
+-        let forecast=Task { includeWeather ? await Weather110.context(Weather110.city) : "" }
++        let selectedCity=Weather110.city
++        let forecast=Task { includeWeather ? await Weather110.context(selectedCity) : "" }
+         defer {forecast.cancel()}
+         var req=URLRequest(url:url,timeoutInterval:20)
+@@ -346,4 +347,5 @@ private struct OmniPreview:UIViewRepresentable {
+                 case "session.created":
+                     state="正在验证音色与会话配置"
++                    if includeWeather && selectedCity != nil {state="正在读取当地预报…"}
+                     let weather=await forecast.value
+                     guard id==generation else{return}
+diff --git a/app/DshIOS/Views/Personal110.swift b/app/DshIOS/Views/Personal110.swift
+new file mode 100644
+index 0000000..1961235
+--- /dev/null
++++ b/app/DshIOS/Views/Personal110.swift
+@@ -0,0 +1,165 @@
++import SwiftUI
++import PhotosUI
++import ImageIO
++import CryptoKit
++
++struct PetOptions110:View {
++    @AppStorage("xx.hideBot110") private var hidden=false
++    @AppStorage("xx.pet110") private var pet=""
++    @AppStorage("xx.festival110") private var festive=true
++    var body:some View {
++        Form {
++            Section("任务灵动岛"){
++                Toggle("优先显示任务 Bot 头像",isOn:Binding(get:{!hidden},set:{hidden = !$0}))
++                Text("待授权优先，其次是待回答、执行中。没有头像时显示下方宠物。").font(.caption).foregroundStyle(.secondary)
++                TextField("输入一个表情",text:$pet)
++                    .onChange(of:pet){_,v in if v.count>1 {pet=String(v.suffix(1))}}
++                HStack {
++                    ForEach(["🐈","🐾","🐼","🐶","🦄","🪐"],id:\.self){x in
++                        Button(x){pet=x}.font(.title2).frame(maxWidth:.infinity)
++                    }
++                }.buttonStyle(.borderless)
++                Button("恢复大肥猫"){pet=""}
++                Label("OK · 已完成",systemImage:"checkmark.circle.fill").foregroundStyle(.blue)
++                Label("失败",systemImage:"xmark.circle.fill").foregroundStyle(.red)
++            }
++            Section {
++                Toggle("节日头像和祝福",isOn:$festive)
++            } footer:{Text("按手机当地日期显示中国内地、香港、澳门和美国的常见节日。点开 Bot 会话查看祝福。")}
++        }.navigationTitle("灵动岛与节日")
++    }
++}
++
++struct FestivalBadge110:View {
++    let size:CGFloat
++    @AppStorage("xx.festival110") private var enabled=true
++    var body:some View {
++        if enabled,let day=Festival110.day(.now) {
++            Text(day.1).font(.system(size:size*0.42)).offset(x:size*0.08,y: -size*0.08).allowsHitTesting(false)
++        }
++    }
++}
++
++struct FestivalWish110:View {
++    let bot:BotInfo
++    @AppStorage("xx.festival110") private var enabled=true
++    @State private var hidden=false
++    var body:some View {
++        if enabled,!hidden,let day=Festival110.day(.now) {
++            HStack {
++                Text("\(day.1) \(bot.name) · \(day.0)，\(wish)").font(.subheadline)
++                Spacer()
++                Button {hidden=true} label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("收起祝福")
++            }.padding(12).background(.thinMaterial,in:RoundedRectangle(cornerRadius:18)).padding(.horizontal)
++        }
++    }
++    private var wish:String {
++        let words=["愿你今天有自在的时光。","愿你与所爱的人平安相伴。","愿你所盼的事慢慢成真。","愿你今天收获一份小惊喜。"]
++        return words[bot.id.utf8.reduce(0){($0+Int($1))%words.count}]
++    }
++}
++
++extension EnvironmentValues {
++    @Entry var wallBot110:String?
++}
++private enum WallFile110 {
++    static func url(_ id:String)->URL {
++        let key=SHA256.hash(data:Data(id.utf8)).map{String(format:"%02x",$0)}.joined()
++        return URL.applicationSupportDirectory.appendingPathComponent("xx-wall-"+key+".jpg")
++    }
++    static func resize(_ data:Data)->Data? {
++        guard let source=CGImageSourceCreateWithData(data as CFData,nil),
++              let image=CGImageSourceCreateThumbnailAtIndex(source,0,[
++                kCGImageSourceCreateThumbnailFromImageAlways:true,
++                kCGImageSourceCreateThumbnailWithTransform:true,
++                kCGImageSourceThumbnailMaxPixelSize:2048
++              ] as CFDictionary) else{return nil}
++        return UIImage(cgImage:image).jpegData(compressionQuality:0.85)
++    }
++}
++
++struct Wallpaper110:View {
++    @Environment(\.wallBot110) private var id
++    @AppStorage("xx.wallRevision110") private var rev=0
++    @State private var photo:UIImage?
++    @State private var owner:String?
++    var body:some View {
++        Palette.background.overlay {
++            if let id,id==owner,let photo {
++                GeometryReader { geo in
++                    Image(uiImage:photo).resizable().scaledToFill()
++                        .frame(width:geo.size.width,height:geo.size.height)
++                        .clipped().opacity(0.38)
++                }
++            }
++        }.allowsHitTesting(false).accessibilityHidden(true)
++        .task(id:(id ?? "")+":"+String(rev)){
++            guard let id else{photo=nil;return}
++            let data=await Task.detached {try? Data(contentsOf:WallFile110.url(id))}.value
++            guard !Task.isCancelled else{return}
++            owner=id
++            photo=data.flatMap{UIImage(data:$0)}
++        }
++    }
++}
++
++struct WallpaperPicker110:View {
++    let bot:BotInfo
++    @AppStorage("xx.wallRevision110") private var rev=0
++    @State private var selection:PhotosPickerItem?
++    @State private var note=""
++    @State private var hue=0.91
++    @State private var working=false
++    var body:some View {
++        DisclosureGroup("聊天背景 · "+bot.name) {
++            VStack(spacing:12) {
++                LinearGradient(colors:colors,startPoint:.topLeading,endPoint:.bottomTrailing)
++                    .frame(height:88).clipShape(RoundedRectangle(cornerRadius:18))
++                Slider(value:$hue,in:0...1).accessibilityLabel("背景色相")
++                HStack {
++                    PhotosPicker(selection:$selection,matching:.images){Label("相册",systemImage:"photo")}
++                    Spacer()
++                    Button("生成流光"){generate()}
++                    Spacer()
++                    Button("恢复默认"){save(nil)}
++                }.buttonStyle(.borderless)
++                if !note.isEmpty {Text(note).font(.caption)}
++            }.padding(.vertical,8).disabled(working)
++        }
++        .onChange(of:selection){_,item in
++            guard let item else{return}
++            working=true
++            Task {
++                defer {working=false;selection=nil}
++                guard let data=try? await item.loadTransferable(type:Data.self),
++                      let jpg=await Task.detached(operation:{ WallFile110.resize(data) }).value else{note="照片读取失败，原背景已保留";return}
++                save(jpg)
++            }
++        }
++    }
++    private var colors:[Color] {
++        [Color(hue:hue,saturation:0.65,brightness:0.94),Color(hue:(hue+0.16).truncatingRemainder(dividingBy:1),saturation:0.68,brightness:0.52),.black]
++    }
++    private func generate(){
++        let gradient=LinearGradient(colors:colors,startPoint:.topLeading,endPoint:.bottomTrailing)
++        let art=gradient.overlay {
++            ForEach(0..<7,id:\.self){i in
++                Ellipse().fill(.white.opacity(0.11)).frame(width:590,height:150)
++                    .rotationEffect(.degrees(Double(i)*19)).offset(x:CGFloat.random(in:-320...320),y:CGFloat.random(in:-730...730)).blur(radius:48)
++            }
++        }.frame(width:900,height:1900).clipped()
++        guard let output=ImageRenderer(content:art).uiImage?.jpegData(compressionQuality:0.87) else{note="生成失败";return}
++        save(output)
++    }
++    private func save(_ data:Data?){
++        let url=WallFile110.url(bot.id)
++        do {
++            if let data {
++                try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
++                try data.write(to:url,options:.atomic)
++            } else if FileManager.default.fileExists(atPath:url.path){try FileManager.default.removeItem(at:url)}
++            rev+=1
++            note=data==nil ? "已恢复默认背景" : "已应用到当前 Bot"
++        } catch {note="更新失败，请检查存储空间"}
++    }
++}
+diff --git a/app/DshIOS/Views/StarCompanion.swift b/app/DshIOS/Views/StarCompanion.swift
+index ccf4254..1fc6ac7 100644
+--- a/app/DshIOS/Views/StarCompanion.swift
++++ b/app/DshIOS/Views/StarCompanion.swift
+@@ -342,4 +342,7 @@ extension EnvironmentValues {
+         switch object["action"] {
+         case "clearCalls107": UserDefaults.standard.removeObject(forKey:CallRoom107.companion.key); XXPages.calls107();return
++        case "chat110" where persistent:
++            NotificationCenter.default.post(name:Notification.Name("xx.chat110"),object:object["open"]=="1")
++            return
+         case "city110":
+             if let name=object["name"],let lat=Double(object["lat"] ?? ""),let lon=Double(object["lon"] ?? ""),
+diff --git a/app/DshIOS/Views/Theme.swift b/app/DshIOS/Views/Theme.swift
+index 82c76cf..4c26ddf 100644
+--- a/app/DshIOS/Views/Theme.swift
++++ b/app/DshIOS/Views/Theme.swift
+@@ -309,5 +309,5 @@ extension View {
+     /// only, not the keyboard's.
+     func conversationBackground() -> some View {
+-        background { Palette.background.ignoresSafeArea() }
++        background { Wallpaper110().ignoresSafeArea() }
+     }
+ 
+diff --git a/app/DshIOS/Views/Weather110.swift b/app/DshIOS/Views/Weather110.swift
+index e961a2e..60e285c 100644
+--- a/app/DshIOS/Views/Weather110.swift
++++ b/app/DshIOS/Views/Weather110.swift
+@@ -82,8 +82,8 @@ private actor WeatherFeed110 {
+     private let session=URLSession(configuration:.ephemeral)
+     func fetch(_ city:Weather110.City) async ->String? {
+-        if let (key,date,value)=cache,key==city.key,(0..<600).contains(Date().timeIntervalSince(date)){return value}
++        if let (key,date,value)=cache,key==city.key,(0..<300).contains(Date().timeIntervalSince(date)){return value}
+         let path="https://api.open-meteo.com/v1/forecast?latitude=\(city.lat)&longitude=\(city.lon)&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max,weather_code,precipitation_probability_max&timezone=auto&forecast_days=5"
+         guard let url=URL(string:path),
+-              let (data,res)=try? await session.data(for:URLRequest(url:url,timeoutInterval:4)),
++              let (data,res)=try? await session.data(for:URLRequest(url:url,timeoutInterval:12)),
+               (res as? HTTPURLResponse)?.statusCode==200,data.count<65536,
+               let value=Weather110.report(data,city) else{return nil}
+diff --git a/app/LiveActivity/DshLiveActivity.swift b/app/LiveActivity/DshLiveActivity.swift
+index 862f457..45ed1c1 100644
+--- a/app/LiveActivity/DshLiveActivity.swift
++++ b/app/LiveActivity/DshLiveActivity.swift
+@@ -3,4 +3,5 @@ import AppIntents
+ import SwiftUI
+ import WidgetKit
++import UIKit
+ 
+ @main
+@@ -56,5 +57,5 @@ struct DshLiveActivity: Widget {
+                 DynamicIslandExpandedRegion(.leading) {
+                     HStack(spacing: 6) {
+-                        Dot(phase: state.phase)
++                        Circle().fill(Tint.result(state)).frame(width:8,height:8)
+                         Mark(state:state)
+                     }
+@@ -72,5 +73,5 @@ struct DshLiveActivity: Widget {
+                             Text(state.title).font(.headline).lineLimit(1)
+                             Spacer(minLength: 0)
+-                            Text(Label.phase(state)).font(.caption.weight(.semibold)).foregroundStyle(Tint.of(state.phase))
++                            Text(Label.phase(state)).font(.caption.weight(.semibold)).foregroundStyle(Tint.result(state))
+                         }
+                         if let detail = state.detail {
+@@ -79,5 +80,6 @@ struct DshLiveActivity: Widget {
+                             StepLine(state: state).font(.subheadline)
+                         }
+-                        if let approval = state.approval { ApprovalButtons(approval: approval).padding(.top, 4) }
++                        Checklist110(state:state)
++            if let approval = state.approval { ApprovalButtons(approval: approval).padding(.top, 4) }
+                     }
+                     .padding(.horizontal, 4)
+@@ -90,7 +92,9 @@ struct DshLiveActivity: Widget {
+                         Text(state.phase == .approval ? "待允许" : "待回答")
+                             .font(.caption2.weight(.semibold))
+-                            .foregroundStyle(Tint.of(state.phase))
++                            .foregroundStyle(Tint.result(state))
+                     } else if state.phase == .done {
+-                        Text("结束").font(.caption2)
++                        Text(Label.phase(state)).font(.caption2.bold()).foregroundStyle(Tint.result(state))
++                    } else if let done=state.done110,let total=state.total110 {
++                        Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(Tint.result(state))
+                     } else {
+                         Elapsed(state: state)
+@@ -103,8 +107,8 @@ struct DshLiveActivity: Widget {
+                 .minimumScaleFactor(0.7)
+             } minimal: {
+-                Dot(phase: state.phase)
++                Mark(state:state).frame(maxWidth:22).clipped()
+             }
+             .widgetURL(state.url)
+-            .keylineTint(Tint.of(state.phase))
++            .keylineTint(Tint.result(state))
+         }
+     }
+@@ -133,8 +137,8 @@ private struct WristView: View {
+         VStack(alignment: .leading, spacing: 2) {
+             HStack(spacing: 5) {
+-                Dot(phase: state.phase)
++                Circle().fill(Tint.result(state)).frame(width:8,height:8)
+                 Text(Label.phase(state))
+                     .font(.caption.weight(.semibold))
+-                    .foregroundStyle(Tint.of(state.phase))
++                    .foregroundStyle(Tint.result(state))
+                     .lineLimit(1)
+                 Spacer(minLength: 0)
+@@ -161,5 +165,5 @@ private struct LockScreenView: View {
+             HStack(spacing: 6) {
+                 Mark(state:state)
+-                Text(Label.phase(state)).font(.caption.weight(.semibold)).foregroundStyle(Tint.of(state.phase))
++                Text(Label.phase(state)).font(.caption.weight(.semibold)).foregroundStyle(Tint.result(state))
+                 Spacer(minLength: 0)
+                 Elapsed(state: state).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+@@ -171,4 +175,5 @@ private struct LockScreenView: View {
+                 StepLine(state: state).font(.subheadline)
+             }
++            Checklist110(state:state)
+             if let approval = state.approval { ApprovalButtons(approval: approval).padding(.top, 4) }
+         }
+@@ -178,4 +183,16 @@ private struct LockScreenView: View {
+ 
+ /// What the session is doing now, 「正在运行命令」, while it runs: the kind of step only.
++private struct Checklist110:View {
++    let state:DshActivityAttributes.ContentState
++    var body:some View {
++        if let done=state.done110,let total=state.total110,total>0 {
++            HStack {
++                ProgressView(value:Double(done),total:Double(total)).tint(Tint.result(state))
++                Text("\(done)/\(total)").font(.caption.monospacedDigit())
++            }
++        }
++    }
++}
++
+ private struct StepLine: View {
+     let state: DshActivityAttributes.ContentState
+@@ -251,8 +268,8 @@ private struct CompactLeading: View {
+                 Image(systemName: symbol)
+                     .font(.system(size: 12, weight: .semibold))
+-                    .foregroundStyle(Tint.of(state.phase))
++                    .foregroundStyle(Tint.result(state))
+                     .contentTransition(.symbolEffect(.replace))
+             } else {
+-                Dot(phase: state.phase)
++                Circle().fill(Tint.result(state)).frame(width:8,height:8)
+             }
+             Mark(state:state)
+@@ -269,5 +286,5 @@ private struct CompactLeading: View {
+         var body: some View {
+             if limited {
+-                Mark(state:state).foregroundStyle(Tint.of(state.phase))
++                Mark(state:state).foregroundStyle(Tint.result(state))
+             } else {
+                 CompactLeading.full(state)
+@@ -283,12 +300,19 @@ private struct Mark: View {
+     var body:some View {
+         HStack(spacing:1) {
+-            Image(systemName:"cat.fill")
+-            Image(systemName:state.phase == .running ? "pawprint.fill" : state.phase == .done ? "flag.fill" : "pause.fill")
++            if let bytes=state.avatar110,let portrait=UIImage(data:bytes) {
++                Image(uiImage:portrait).resizable().scaledToFill().frame(width:19,height:19).clipShape(Circle())
++                    .overlay {Circle().stroke(Tint.result(state),lineWidth:1.4)}
++                    .id(state.sessionId+(state.step ?? "")+String(state.done110 ?? 0)).transition(.scale.combined(with:.opacity))
++            } else if let pet=state.pet110,!pet.isEmpty {Text(pet).id(state.step).transition(.scale)}
++            else {Image(systemName:"cat.fill")}
++            Image(systemName:state.phase == .running ? "pawprint.fill" : state.phase == .done ? (state.success110.map{$0 ? "checkmark.circle.fill" : "xmark.circle.fill"} ?? "flag.fill") : "pause.fill")
+                 .font(.system(size:8))
+         }
+         .font(.system(size:13,weight:.bold))
+-        .foregroundStyle(Tint.of(state.phase))
++        .foregroundStyle(Tint.result(state))
+         .contentTransition(.symbolEffect(.replace))
+         .animation(.easeInOut(duration:0.3),value:state.step)
++        .animation(.easeInOut(duration:0.3),value:state.sessionId)
++        .animation(.easeInOut(duration:0.3),value:state.done110)
+         .accessibilityLabel(Text(Label.phase(state)))
+     }
+@@ -308,4 +332,8 @@ private enum Tint {
+     static let waiting = Color(red: 0xF5 / 255, green: 0xA5 / 255, blue: 0x24 / 255)
+ 
++    static func result(_ state:DshActivityAttributes.ContentState)->Color {
++        if let ok=state.success110 {return ok ? .blue : .red}
++        return of(state.phase)
++    }
+     static func of(_ phase: DshActivityAttributes.ContentState.Phase) -> Color {
+         switch phase {
+@@ -323,5 +351,5 @@ private enum Label {
+         case .approval: String(localized: "已暂停 · 待授权")
+         case .question: String(localized: "已暂停 · 待回答")
+-        case .done: String(localized: "已结束")
++        case .done: state.success110.map{$0 ? "OK" : "失败"} ?? "已结束"
+         }
+         return state.others > 0 ? base + String(localized: " · 另有 \(state.others) 个") : base
+diff --git a/app/Shared/DshActivity.swift b/app/Shared/DshActivity.swift
+index 434ff76..cd2596b 100644
+--- a/app/Shared/DshActivity.swift
++++ b/app/Shared/DshActivity.swift
+@@ -10,4 +10,9 @@ struct DshActivityAttributes: ActivityAttributes {
+         enum Phase: String, Codable { case running, approval, question, done }
+ 
++        var avatar110:Data? = nil
++        var done110:Int? = nil
++        var total110:Int? = nil
++        var pet110:String? = nil
++        var success110:Bool? = nil
+         var phase: Phase
+         /// The session in focus: the one waiting on the user, else the latest running one.
+diff --git a/app/project.yml b/app/project.yml
+index 3638b1f..a8cc34b 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -31,5 +31,5 @@ settings:
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "110"
++    CURRENT_PROJECT_VERSION: "111"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index d36564e..e2143e6 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -44,5 +44,5 @@ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 110
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 111
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+ echo "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Omni.swift b/verification/Omni.swift
+index ca5a015..9171963 100644
+--- a/verification/Omni.swift
++++ b/verification/Omni.swift
+@@ -16,4 +16,9 @@ import AVFoundation
+         }
+         print("Weather110 OK")
++        for (stamp,icon) in [("2026-07-01","🌺"),("2026-07-04","🎆"),("2026-12-20","🪷"),("2026-02-17","🧧"),("2026-11-26","🍁")] {
++            let date=ISO8601DateFormatter().date(from:stamp+"T12:00:00Z")!
++            precondition(Festival110.day(date,zone:TimeZone(secondsFromGMT:0)!)?.1==icon)
++        }
++        print("Festival110 OK")
+         verify106()
+         verify107()
