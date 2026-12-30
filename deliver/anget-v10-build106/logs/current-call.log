@@ -1,0 +1,13 @@
+PASS silence sends nothing
+PASS frame waits for audio
+PASS first packet is audio
+PASS frame follows audio
+PASS pause commits
+PASS response.create after committed
+PASS reply is playing
+PASS no upload while reply plays
+PASS playback end returns to listening
+FAIL local reply still plays after stray speech_started
+FAIL stray speech_started does not return to listening
+FAIL done before audio does not reopen upload
+current rules FAIL 3

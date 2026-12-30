@@ -1,0 +1,3 @@
+106 · mono/stereo, changed input rates, pre-roll, silence and two automatic turns PASS
+106 · Miyin and Bot two turns, commit order, camera frames, playback hold, silence, hangup and errors PASS
+Omni session JSON and PCM16 decoding PASS

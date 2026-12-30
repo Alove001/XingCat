@@ -1,0 +1,603 @@
+--- a/app/DshIOS/Views/Omni104.swift	2026-12-30 03:04:49
++++ b/app/DshIOS/Views/Omni104.swift	2026-12-30 03:13:28
+@@ -133,27 +133,20 @@
+     private var socket:URLSessionWebSocketTask?
+     private var generation=UUID()
+     private var tap=false,active=false,front=true
+-    private var heard=false,interrupted=false
+     private var pending=0
+     @Published var meter=0.0
+     @Published var hint=""
+-    private var local=true, waiting=false, committing=false
+-    private var turn=OmniTurn106()
++    private var local=true
++    private var call=OmniCall106()
+     private var lastCapture=Date(),lastLoud=Date(),lastMeter=Date()
+     private var deadline:Date?
+-    private var pendingFrame:Data?
+-    private var playing=0,playEpoch=0,errors=0
++    private var playEpoch=0,errors=0
+     private var playbackDeadline:Date?
+-    private var receivedAudio=false
+-    private func resetTurn(){
+-        turn=OmniTurn106();pendingFrame=nil;heard=false
+-    }
++    private func publish(){state=call.state;words=call.words;muted=call.muted}
+     func pauseInput(){
+-        muted.toggle();meter=0;hint="";lastLoud=Date()
+-        if muted {
+-            if heard && !waiting {post(["type":"input_audio_buffer.clear"])}
+-            resetTurn()
+-        }
++        let clear=call.setMuted(!call.muted)
++        meter=0;hint="";lastLoud=Date();publish()
++        for event in clear {post(event)}
+     }
+     private func watchInput(_ id:UUID){
+         lastCapture=Date();lastLoud=lastCapture
+@@ -162,13 +155,15 @@
+                 try? await Task.sleep(nanoseconds:1_000_000_000)
+                 guard let self,self.generation==id,self.live else{return}
+                 let now=Date()
++                self.call.tick(at:now)
++                if self.call.state != self.state {self.publish()}
+                 if let limit=self.deadline,now>limit {
+-                    self.finish(self.committing ? "音频未获千问确认，请重拨" : "千问未返回回复，请检查网络后重拨");return
++                    self.finish(self.call.committing ? "音频未获千问确认，请重拨" : "千问未返回回复，请检查网络后重拨");return
+                 }
+-                if let limit=self.playbackDeadline,now>limit,self.playing>0 {
++                if let limit=self.playbackDeadline,now>limit,self.call.playing>0 {
+                     self.finish("播放设备没有响应，请检查音频输出后重拨");return
+                 }
+-                if self.muted || self.waiting || self.playing>0 {self.lastLoud=now;continue}
++                if self.call.muted || self.call.holding(at:now) {self.lastLoud=now;continue}
+                 if now.timeIntervalSince(self.lastCapture)>4 {
+                     self.finish("未收到麦克风数据，请检查输入设备后重拨");return
+                 }
+@@ -178,6 +173,18 @@
+             }
+         }
+     }
++    private func apply(_ actions:[OmniCall106.Action]){
++        for action in actions {
++            switch action {
++            case .send(let event): post(event)
++            case .play(let data): play(data)
++            case .stopPlayback:
++                playEpoch+=1;playbackDeadline=nil;speaker.stop();speaker.play()
++            case .close(let message): finish(message);return
++            }
++        }
++        publish()
++    }
+     private func capture(_ data:Data?) {
+         lastCapture=Date()
+         guard let data else {
+@@ -186,37 +193,20 @@
+             return
+         }
+         errors=0
+-        if local && (waiting || playing>0) {return}
+         let db=OmniTurn106.level(data)
+         if db > -50 {lastLoud=lastCapture;hint=""}
+         if lastCapture.timeIntervalSince(lastMeter)>0.09 {
+             lastMeter=lastCapture;meter=min(1,max(0,(db+65)/55))
+         }
+-        let chunk:Data
+-        var commit=false
+-        if local {
+-            let result=turn.ingest(data,db:db)
+-            guard let audio=result.audio else{return}
+-            if !heard {state="听到你了";words=""}
+-            chunk=audio;commit=result.commit
+-        } else {chunk=data}
+-        post(["type":"input_audio_buffer.append","audio":chunk.base64EncodedString()])
+-        heard=true
+-        if let frame=pendingFrame {
+-            pendingFrame=nil
+-            post(["type":"input_image_buffer.append","image":frame.base64EncodedString()])
+-        }
+-        if commit {
+-            resetTurn();meter=0;waiting=true;committing=true
+-            deadline=Date().addingTimeInterval(10);state="语音已发送"
+-            post(["type":"input_audio_buffer.commit"])
+-        }
++        let before=call.committing
++        apply(call.capture(data))
++        if call.committing && !before {meter=0;deadline=Date().addingTimeInterval(10)}
+     }
+     private let output=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
+     func finish(_ message:String="通话已结束"){
+         generation=UUID(); live=false;busy=false;state=message
+-        resetTurn();waiting=false;committing=false;deadline=nil;playing=0;playEpoch+=1
+-        playbackDeadline=nil;meter=0;hint="";errors=0;receivedAudio=false
++        call.hangup();deadline=nil;playEpoch+=1
++        playbackDeadline=nil;meter=0;hint="";errors=0
+         socket?.cancel(with:.goingAway,reason:nil);socket=nil
+         if tap {engine.inputNode.removeTap(onBus:0);tap=false}
+         if engine.isRunning {engine.stop()}
+@@ -233,9 +223,11 @@
+     func begin(_ target:OmniTarget,probe:Bool=false) async {
+         guard !busy else{return}
+         guard probe || !CallCenter.shared.active else {state="请先结束已有语音通话";return}
+-        let id=UUID();generation=id;busy=true;state="正在连接千问…";words="";heard=false;muted=false;front=true;interrupted=false;pending=0
++        let id=UUID();generation=id;busy=true;state="正在连接千问…";words="";muted=false;front=true;pending=0
++        call=OmniCall106()
+         let defaults=UserDefaults.standard
+         local = !defaults.bool(forKey:"omni.cloudVAD")
++        call.local=local
+         let ws=defaults.string(forKey:"omni.workspace") ?? ""
+         var model=(defaults.string(forKey:"omni.model") ?? "qwen3-omni-flash-realtime-2025-09-15").trimmingCharacters(in:.whitespacesAndNewlines)
+         if model=="qwen3-omni-flash-realtime"{model="qwen3-omni-flash-realtime-2025-09-15"}
+@@ -286,34 +278,13 @@
+                         finish("千问已连接，设备启动失败 · "+ns.domain+" "+String(ns.code));return
+                     }
+                     live=true;state="正在聆听";watchInput(id)
+-                case "input_audio_buffer.committed":
+-                    heard=false
+-                    if local && committing {
+-                        committing=false;state="千问正在思考";deadline=Date().addingTimeInterval(24)
+-                        post(["type":"response.create"])
+-                    }
+-                case "input_audio_buffer.speech_started":
+-                    interrupted=true
+-                    if live {playEpoch+=1;playing=0;playbackDeadline=nil;speaker.stop();speaker.play()}
+-                    state="正在聆听";words=""
+-                case "input_audio_buffer.speech_stopped": state="正在思考…"
+-                case "response.created": interrupted=false;words="";receivedAudio=false;state="千问正在回复"
+-                case "response.audio.delta","response.output_audio.delta":
+-                    if live,!interrupted,let str=e["delta"] as? String {
+-                        guard let chunk=Data(base64Encoded:str,options:.ignoreUnknownCharacters) else{finish("回复编码异常");return}
+-                        if !chunk.isEmpty {play(chunk)}
+-                    }
+-                case "response.audio_transcript.delta","response.output_audio_transcript.delta":
+-                    if !interrupted {words += e["delta"] as? String ?? ""}
+-                case "response.done":
+-                    if let r=e["response"] as? [String:Any],r["status"] as? String == "failed" {finish("回复失败，请检查模型权限和余额");return}
+-                    waiting=false;deadline=nil
+-                    if !receivedAudio && !interrupted {state="本轮未返回语音，请再说一次"}
+-                    else if playing==0 {state="正在聆听"}
+-                case "error":
+-                    let code=(e["error"] as? [String:Any])?["code"] as? String ?? ""
+-                    finish("千问返回错误 "+String(code.prefix(48))+"，请检查密钥、模型和音色");return
+-                default:break
++                default:
++                    let before=call.waiting
++                    apply(call.handle(e))
++                    if call.closed {return}
++                    if type=="input_audio_buffer.committed", before, !call.committing {deadline=Date().addingTimeInterval(24)}
++                    if type=="response.done" {deadline=nil}
++                    if call.playing>0 {deadline=Date().addingTimeInterval(24)}
+                 }
+             }
+         } catch {if id==generation {let code=(s.response as? HTTPURLResponse)?.statusCode ?? 0
+@@ -322,7 +293,8 @@
+     }
+     private func post(_ obj:[String:Any]){
+         guard let s=socket,let d=try? JSONSerialization.data(withJSONObject:obj) else{return}
+-        if pending>48 {finish("网络过慢，请重新连接");return}
++        // A 16 second sentence produces far more than 48 append packets.
++        if pending>480 {finish("网络过慢，请重新连接");return}
+         pending+=1
+         let id=generation
+         s.send(.string(String(decoding:d,as:UTF8.self))){ [weak self] err in
+@@ -343,11 +315,13 @@
+         engine.connect(speaker,to:engine.mainMixerNode,format:output)
+         engine.prepare()
+         let capture=OmniCapture106()
+-        guard input.outputFormat(forBus:0).sampleRate>0 else{throw URLError(.cannotDecodeRawData)}
++        var rate=input.outputFormat(forBus:0).sampleRate
++        if rate<=0 {rate=input.inputFormat(forBus:0).sampleRate}
++        guard rate>0 else{throw URLError(.cannotDecodeRawData)}
+         input.installTap(onBus:0,bufferSize:1024,format:nil){ [weak self] buf,_ in
+             let chunk=capture.read(buf)
+             Task { @MainActor in
+-                guard let self,self.generation==id,self.live,!self.muted else{return}
++                guard let self,self.generation==id,self.live,!self.call.muted else{return}
+                 self.capture(chunk)
+             }
+         }
+@@ -357,8 +331,8 @@
+             let token=frames.token()
+             frames.begin(token){ [weak self] d in
+                 Task { @MainActor in
+-                    guard let self,self.generation==id,self.live,!self.muted else{return}
+-                    if !self.local || (!self.waiting && self.playing==0) {self.pendingFrame=d}
++                    guard let self,self.generation==id,self.live,!self.call.muted else{return}
++                    self.call.frame(d)
+                 }
+             }
+             preview=true
+@@ -369,21 +343,19 @@
+         guard engine.isRunning else{finish("音频设备已切换，请重新接通");return}
+         let epoch=playEpoch
+         if !speaker.isPlaying {speaker.play()}
+-        receivedAudio=true;playing+=1;state="正在回答"
+         if local {deadline=Date().addingTimeInterval(24)}
+         playbackDeadline=max(Date(),playbackDeadline ?? Date().addingTimeInterval(5)).addingTimeInterval(Double(buf.frameLength)/output.sampleRate)
+         speaker.scheduleBuffer(buf,completionCallbackType:.dataPlayedBack){ [weak self] _ in
+             Task { @MainActor in
+                 guard let self,self.playEpoch==epoch,self.live else{return}
+-                self.playing-=1
+-                if self.playing==0 {
+-                    self.playbackDeadline=nil
+-                    if !self.waiting {self.state="正在聆听"}
+-                }
++                self.call.playedBack()
++                if self.call.playing==0 {self.playbackDeadline=nil}
++                self.publish()
+             }
+         }
+     }
+ }
++
+ struct OmniScreen:View {
+     let target:OmniTarget
+     @StateObject private var line=OmniLine()
+--- a/app/DshIOS/Views/OmniWire.swift	2026-12-30 03:04:49
++++ b/app/DshIOS/Views/OmniWire.swift	2026-12-30 03:13:27
+@@ -6,7 +6,7 @@
+         var cfg:[String:Any]=["modalities":["text","audio"],"voice":voice,"turn_detection":["type":"server_vad","silence_duration_ms":650] as [String:Any],"instructions":"你是"+target.name+"。"+String(target.role.prefix(500))+"。请自然简短地用中文语音回答。只在收到图像时描述画面。"]
+         if model.hasPrefix("qwen3.8") || model.hasPrefix("qwen3.5") {
+             cfg.removeValue(forKey:"voice")
+-            cfg["audio"]=["input":["format":["type":"pcm","sample_rate":16000]],"output":["voice":voice,"format":["type":"pcm","sample_rate":24000]]] as [String:Any]
++            cfg["audio"]=["input":["format":["type":"pcm","sample_rate":16000,"sample_format":"s16le","channels":1,"packing":"interleaved","channel_layout":"mono"]],"output":["voice":voice,"format":["type":"pcm","sample_rate":24000]]] as [String:Any]
+         }
+         if local {cfg["turn_detection"]=NSNull()}
+         return ["type":"session.update","session":cfg]
+@@ -92,3 +92,199 @@
+         return(data,false)
+     }
+ }
++
++// Call rules shared by the phone and the offline regression. Local mode lets the
++// phone end a sentence, then waits for input_audio_buffer.committed before
++// response.create. Upload stays paused until the reply has finished playing.
++struct OmniCall106 {
++    enum Action {
++        case send([String: Any])
++        case play(Data)
++        case stopPlayback
++        case close(String)
++    }
++    var local = true
++    private(set) var state = "正在聆听"
++    private(set) var words = ""
++    private(set) var heard = false
++    private(set) var waiting = false
++    private(set) var committing = false
++    private(set) var playing = 0
++    private(set) var closed = false
++    private(set) var muted = false
++    private var turn = OmniTurn106()
++    private var pendingFrame: Data?
++    private var audioSent = false
++    private var interrupted = false
++    private var receivedAudio = false
++    private var replied = false
++    private var holdUntil: Date?
++    private let cooldown: TimeInterval = 0.45
++
++    func holding(at now: Date = Date()) -> Bool {
++        waiting || playing > 0 || (holdUntil.map { now < $0 } ?? false)
++    }
++
++    mutating func resetTurn() {
++        turn = OmniTurn106()
++        pendingFrame = nil
++        heard = false
++    }
++
++    mutating func hangup() {
++        closed = true
++        resetTurn()
++        waiting = false
++        committing = false
++        playing = 0
++        holdUntil = nil
++        pendingFrame = nil
++    }
++
++    mutating func setMuted(_ value: Bool) -> [[String: Any]] {
++        muted = value
++        guard value else { return [] }
++        let clear = heard && !waiting
++        resetTurn()
++        return clear ? [["type": "input_audio_buffer.clear"]] : []
++    }
++
++    mutating func capture(_ data: Data, at now: Date = Date()) -> [Action] {
++        guard !closed, !muted else { return [] }
++        if local && holding(at: now) { return [] }
++        let db = OmniTurn106.level(data)
++        let chunk: Data
++        var commit = false
++        if local {
++            let result = turn.ingest(data, db: db)
++            guard let audio = result.audio else { return [] }
++            if !heard { state = "听到你了"; words = "" }
++            chunk = audio
++            commit = result.commit
++        } else {
++            chunk = data
++        }
++        var actions: [Action] = [.send(["type": "input_audio_buffer.append", "audio": chunk.base64EncodedString()])]
++        heard = true
++        audioSent = true
++        if let frame = pendingFrame {
++            pendingFrame = nil
++            actions.append(.send(["type": "input_image_buffer.append", "image": frame.base64EncodedString()]))
++        }
++        if commit {
++            resetTurn()
++            waiting = true
++            committing = true
++            replied = false
++            receivedAudio = false
++            state = "语音已发送"
++            actions.append(.send(["type": "input_audio_buffer.commit"]))
++        }
++        return actions
++    }
++
++    /// Keeps the newest JPEG. It is sent only with a later audio packet, and never
++    /// before this call has uploaded audio.
++    mutating func frame(_ jpeg: Data, at now: Date = Date()) {
++        guard !closed, !muted else { return }
++        if !local || !holding(at: now) { pendingFrame = jpeg }
++    }
++
++    mutating func handle(_ event: [String: Any], at now: Date = Date()) -> [Action] {
++        guard !closed, let type = event["type"] as? String else { return [] }
++        switch type {
++        case "input_audio_buffer.committed":
++            heard = false
++            guard local, committing else { return [] }
++            committing = false
++            state = "千问正在思考"
++            return [.send(["type": "response.create"])]
++        case "input_audio_buffer.speech_started":
++            // Manual mode owns the turn. A server speech event must not cancel the reply
++            // or put the call back into listening.
++            guard !local else { return [] }
++            interrupted = true
++            playing = 0
++            state = "正在聆听"
++            words = ""
++            return [.stopPlayback]
++        case "input_audio_buffer.speech_stopped":
++            guard !local else { return [] }
++            state = "正在思考…"
++            return []
++        case "response.created":
++            interrupted = false
++            words = ""
++            state = "千问正在回复"
++            return []
++        case "response.audio.delta", "response.output_audio.delta":
++            guard let text = event["delta"] as? String else { return [] }
++            guard let chunk = Data(base64Encoded: text, options: .ignoreUnknownCharacters) else {
++                closed = true
++                return [.close("回复编码异常")]
++            }
++            guard !chunk.isEmpty else { return [] }
++            if interrupted && !local { return [] }
++            interrupted = false
++            receivedAudio = true
++            replied = true
++            playing += 1
++            holdUntil = nil
++            state = "正在回答"
++            return [.play(chunk)]
++        case "response.audio_transcript.delta", "response.output_audio_transcript.delta":
++            if !interrupted || local { words += event["delta"] as? String ?? "" }
++            return []
++        case "response.done":
++            if let response = event["response"] as? [String: Any], response["status"] as? String == "failed" {
++                closed = true
++                return [.close("回复失败，请检查模型权限和余额")]
++            }
++            committing = false
++            if receivedAudio {
++                waiting = false
++                if playing == 0 { settle(at: now) }
++            } else if replied || waiting {
++                // Audio can still arrive after response.done. Keep the microphone paused
++                // briefly so a late packet is not mixed into the next sentence.
++                holdUntil = now.addingTimeInterval(1.2)
++                state = "千问正在回复"
++            } else {
++                waiting = false
++            }
++            return []
++        case "error":
++            let code = (event["error"] as? [String: Any])?["code"] as? String ?? ""
++            closed = true
++            return [.close("千问返回错误 " + String(code.prefix(48)) + "，请检查密钥、模型和音色")]
++        default:
++            return []
++        }
++    }
++
++    mutating func playedBack(at now: Date = Date()) {
++        playing = max(0, playing - 1)
++        if playing == 0 { settle(at: now) }
++    }
++
++    /// Called once a second. Ends the short grace period after a reply with no audio yet.
++    mutating func tick(at now: Date = Date()) {
++        guard !closed, waiting, !committing, !receivedAudio, playing == 0 else { return }
++        guard let until = holdUntil, now >= until else { return }
++        waiting = false
++        holdUntil = now.addingTimeInterval(cooldown)
++        state = "本轮未返回语音，请再说一次"
++    }
++
++    private mutating func settle(at now: Date) {
++        guard playing == 0 else { return }
++        if receivedAudio {
++            waiting = false
++            receivedAudio = false
++            holdUntil = now.addingTimeInterval(cooldown)
++            state = "正在聆听"
++        } else if !waiting {
++            state = "正在聆听"
++        }
++    }
++}
+--- a/verification/Omni.swift	2026-12-30 03:04:49
++++ b/verification/Omni.swift	2026-12-30 03:13:28
+@@ -3,6 +3,7 @@
+ @main struct CheckOmni {
+     static func main() throws {
+         verify106()
++        verifyCall106()
+         let format=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
+         let data=Data([0,128,0,0,255,127])
+         let audio=OmniWire.decode(data,format:format)!
+@@ -52,3 +53,145 @@
+     precondition((cfg["session"] as! [String:Any])["turn_detection"] is NSNull)
+     print("106 · mono/stereo, changed input rates, pre-roll, silence and two automatic turns PASS")
+ }
++
++func tone106(_ ms: Int) -> Data {
++var out = Data()
++for i in 0..<(ms * 16) {
++    var sample = Int16(3200.0 * sin(Double(i) * 0.17)).littleEndian
++    withUnsafeBytes(of: &sample) { out.append(contentsOf: $0) }
++}
++return out
++}
++
++func silence106(_ ms: Int) -> Data { Data(count: ms * 32) }
++
++func kinds(_ actions: [OmniCall106.Action]) -> [String] {
++actions.compactMap {
++    if case .send(let event) = $0 { return event["type"] as? String }
++    return nil
++}
++}
++
++func feed(_ call: inout OmniCall106, _ pcm: Data, at start: Date, frame: Data? = nil) -> [OmniCall106.Action] {
++var actions: [OmniCall106.Action] = []
++var offset = 0
++var step = 0
++while offset < pcm.count {
++    let end = min(pcm.count, offset + 640)
++    let now = start.addingTimeInterval(Double(step) * 0.02)
++    if let frame { call.frame(frame, at: now) }
++    actions += call.capture(pcm.subdata(in: offset..<end), at: now)
++    offset = end
++    step += 1
++}
++return actions
++}
++
++func delta(_ pcm: Data) -> [String: Any] {
++["type": "response.audio.delta", "delta": pcm.base64EncodedString()]
++}
++
++func verifyCall106() {
++    let origin = Date(timeIntervalSince1970: 1_800_000_000)
++    let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
++    for name in ["弥音", "Bot"] {
++        let target = OmniTarget(name: name, video: true, role: "测试")
++        let config = OmniWire.config(model: "qwen3.8-omni-flash-realtime", voice: "Tina", target: target, local: true)
++        let session = config["session"] as! [String: Any]
++        precondition(session["turn_detection"] is NSNull, name)
++        let input = ((session["audio"] as! [String: Any])["input"] as! [String: Any])["format"] as! [String: Any]
++        precondition(input["sample_rate"] as? Int == 16000)
++        precondition((session["instructions"] as? String)?.contains(name) == true)
++
++        var call = OmniCall106()
++        precondition(feed(&call, silence106(1200), at: origin).isEmpty, "\(name) silence")
++        call.frame(jpeg, at: origin)
++        precondition(call.capture(silence106(20), at: origin).isEmpty)
++
++        for round in 1...2 {
++            let start = origin.addingTimeInterval(Double(round) * 10)
++            let sent = feed(&call, tone106(800), at: start, frame: jpeg) + feed(&call, silence106(900), at: start.addingTimeInterval(1))
++            let order = kinds(sent)
++            precondition(order.first == "input_audio_buffer.append", "\(name) round \(round)")
++            precondition(order.last == "input_audio_buffer.commit")
++            precondition(order.filter { $0 == "input_audio_buffer.commit" }.count == 1)
++            let audioAt = order.firstIndex(of: "input_audio_buffer.append")!
++            let imageAt = order.firstIndex(of: "input_image_buffer.append")!
++            precondition(imageAt > audioAt, "\(name) camera frame follows audio")
++            precondition(call.waiting && call.committing && call.state == "语音已发送")
++
++            let held = feed(&call, tone106(400), at: start.addingTimeInterval(3))
++            precondition(held.isEmpty, "\(name) waits before reply")
++
++            let committed = call.handle(["type": "input_audio_buffer.committed"], at: start.addingTimeInterval(3))
++            precondition(kinds(committed) == ["response.create"])
++            precondition(call.handle(["type": "input_audio_buffer.committed"], at: start).isEmpty)
++
++            _ = call.handle(["type": "response.created"], at: start)
++            // A server speech event in local mode must not cancel the reply.
++            precondition(call.handle(["type": "input_audio_buffer.speech_started"], at: start).isEmpty)
++            let reply = tone106(40)
++            let played = call.handle(delta(reply), at: start)
++            precondition(played.contains { if case .play = $0 { return true }; return false })
++            precondition(call.state == "正在回答" && call.playing == 1)
++            _ = call.handle(["type": "response.audio_transcript.delta", "delta": "你好"], at: start)
++            precondition(call.words == "你好")
++            _ = call.handle(["type": "response.done", "response": ["status": "completed"]], at: start)
++            precondition(feed(&call, tone106(300), at: start.addingTimeInterval(4)).isEmpty, "\(name) playback holds upload")
++            call.playedBack(at: start.addingTimeInterval(4))
++            precondition(call.playing == 0 && call.state == "正在聆听" && !call.waiting)
++            // Speaker tail is ignored, then the next sentence can start.
++            precondition(call.capture(tone106(20), at: start.addingTimeInterval(4.1)).isEmpty)
++        }
++    }
++
++    // response.done before audio keeps the microphone closed, then late audio plays.
++    var late = OmniCall106()
++    let t = origin.addingTimeInterval(100)
++    _ = feed(&late, tone106(700), at: t)
++    _ = feed(&late, silence106(900), at: t.addingTimeInterval(1))
++    _ = late.handle(["type": "input_audio_buffer.committed"], at: t)
++    _ = late.handle(["type": "response.created"], at: t)
++    _ = late.handle(["type": "response.done", "response": ["status": "completed"]], at: t)
++    precondition(late.waiting)
++    precondition(feed(&late, tone106(400), at: t.addingTimeInterval(2)).isEmpty)
++    let latePlay = late.handle(delta(tone106(40)), at: t.addingTimeInterval(2.1))
++    precondition(latePlay.contains { if case .play = $0 { return true }; return false })
++    late.playedBack(at: t.addingTimeInterval(2.2))
++    precondition(late.state == "正在聆听" && !late.waiting)
++
++    // A finished reply with no audio returns to listening instead of staying stuck.
++    var quiet = OmniCall106()
++    _ = feed(&quiet, tone106(700), at: t)
++    _ = feed(&quiet, silence106(900), at: t.addingTimeInterval(1))
++    _ = quiet.handle(["type": "input_audio_buffer.committed"], at: t)
++    _ = quiet.handle(["type": "response.created"], at: t)
++    _ = quiet.handle(["type": "response.done", "response": ["status": "completed"]], at: t)
++    quiet.tick(at: t.addingTimeInterval(2))
++    precondition(!quiet.waiting && quiet.state == "本轮未返回语音，请再说一次")
++
++    // Errors and hangup stop the call. Later audio is not uploaded.
++    var failed = OmniCall106()
++    let closed = failed.handle(["type": "error", "error": ["code": "invalid_api_key"]], at: t)
++    precondition(closed.contains { if case .close = $0 { return true }; return false })
++    precondition(failed.closed && feed(&failed, tone106(700), at: t).isEmpty)
++
++    var hung = OmniCall106()
++    _ = feed(&hung, tone106(300), at: t)
++    hung.hangup()
++    precondition(hung.closed && feed(&hung, tone106(800), at: t).isEmpty)
++    precondition(hung.handle(["type": "input_audio_buffer.committed"], at: t).isEmpty)
++
++    // Cloud mode still streams continuously and drops audio after a barge-in.
++    var cloud = OmniCall106()
++    cloud.local = false
++    let streamed = feed(&cloud, tone106(200), at: t)
++    precondition(kinds(streamed).allSatisfy { $0 == "input_audio_buffer.append" })
++    _ = cloud.handle(["type": "response.created"], at: t)
++    _ = cloud.handle(delta(tone106(20)), at: t)
++    let barge = cloud.handle(["type": "input_audio_buffer.speech_started"], at: t)
++    precondition(barge.contains { if case .stopPlayback = $0 { return true }; return false })
++    precondition(cloud.handle(delta(tone106(20)), at: t).isEmpty)
++
++    print("106 · Miyin and Bot two turns, commit order, camera frames, playback hold, silence, hangup and errors PASS")
++}
