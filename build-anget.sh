@@ -16,7 +16,7 @@ unzip -oq "$base/anget/Anget-Elyra-B102.zip"
 patch -f -F 0 -p1 < "$base/anget/BotStudio-103.patch"
 patch -f -F 0 -p1 < "$base/anget/Omni104.patch"
 patch -f -F 0 -p1 < "$base/anget/Routes105.patch"
-swiftc -frontend -parse app/DshIOS/Views/{Media105,Routes105,ModelSettingsView,Anget,ExploreTabView,MarkdownView,VoiceSettings}.swift app/DshIOS/{Call/VoiceCallSettings,MiniApps/MiniAppScreen,Models/VoiceInput,Models/DeepSeekSpeech}.swift
+swiftc -frontend -parse app/DshIOS/Views/{CloudMusic105,Media105,Routes105,ModelSettingsView,Anget,ExploreTabView,MarkdownView,VoiceSettings}.swift app/DshIOS/{Call/VoiceCallSettings,MiniApps/MiniAppScreen,Models/VoiceInput,Models/DeepSeekSpeech}.swift
 swiftc -frontend -parse app/DshIOS/Views/{Omni104,OmniWire,MainView,StarCompanion,StarMedia}.swift app/DshIOS/PhoneControl/AngetActions.swift app/LiveActivity/DshLiveActivity.swift app/DshIOS/LiveActivityController.swift
 swiftc -frontend -parse app/DshIOS/Views/{BotChatView,BotRoomView,ComposerView,ConversationView,TurnTail}.swift
 grep -q 'CURRENT_PROJECT_VERSION: "105"' app/project.yml

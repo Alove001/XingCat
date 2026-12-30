@@ -24,3 +24,7 @@ bash build-anget.sh build
 测试两处通话入口、无密钥与无效配置、ASR 切换、图片恢复、天气横竖图、推荐跳转、退订、播放失败、播放历史清除。重点复测真机相机与声音、跨应用回切、模型可用性。无凭据时不得宣称真实通话或登录已验证。测试仅使用隔离数据。
 
 协议参考 https://help.aliyun.com/zh/model-studio/realtime 和 https://help.aliyun.com/en/model-studio/qwen-asr-api-reference 。
+
+## 网易云音乐
+
+影音 → 网易云音乐，输入关键词或粘贴网易云分享链接，可在应用内打开官网。登录、播放和曲目可用范围由平台决定。自建接口为可选项，展开后填写自己信任的 HTTPS 服务根地址，不含账号、密码或查询参数。按 https://binaryify.github.io/NeteaseCloudMusicApi/ 的 /cloudsearch 与 /playlist/track/all 读取歌曲信息，支持翻页。读取歌单请用数字 ID 或含 playlist 和 id 的完整链接。短链可直接在官网打开。应用不把网页登录 Cookie 发给自建服务。验收使用模拟返回值，未部署后端。
