@@ -1,0 +1,302 @@
+diff --git a/Admin/index.html b/Admin/index.html
+index e4af1cc..1666944 100644
+--- a/Admin/index.html
++++ b/Admin/index.html
+@@ -4,4 +4,8 @@
+ header,nav,article{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}b{color:#6951ac;letter-spacing:2px}h1{font-size:34px;margin:18px 0 6px}section,form{background:#ffffffb8;border:1px solid white;border-radius:24px;padding:22px;box-shadow:0 12px 32px #27348808}main{display:grid;grid-template-columns:minmax(240px,32%) 1fr;gap:22px;align-items:start;margin-top:32px}
+ button,input,select{font:inherit;border:0;border-radius:12px;background:#eeeafa;color:#4d397f;padding:9px 14px;max-width:100%}input,select{background:#f3f4f9;min-width:0;color:inherit}button{cursor:pointer}button:hover{filter:brightness(.94)}.primary{background:#5844b2;color:white}label{display:grid;gap:5px;margin:16px 0}nav input,article div{flex:1}article{border-top:1px solid #e4e2ed;padding:16px 0;overflow-wrap:anywhere}small,p,summary{color:#65657e}small{display:block}#err{color:#b82a45}button:disabled{opacity:.55}h2{margin:0;font-size:20px}@media(max-width:750px){main{grid-template-columns:1fr}}
++#light{background-color:#191424;background-image:radial-gradient(ellipse 70% 100% at 50% 115%,white,var(--ink) 32%,transparent 76%);background-size:160% 100%;color:white;display:grid;place-items:center;margin:16px 0;border-radius:24px;height:94px;animation:drift 4s ease-in-out infinite alternate}
++#light.rgb{background-image:linear-gradient(transparent 14%,#1a1726 16%,transparent 100%),linear-gradient(90deg,#ff478f,#705aff,#38ddee,#ff478f)}
++@keyframes drift{from{background-position:0% 0}to{background-position:100% 0}}
++@media(prefers-reduced-motion:reduce){#light{animation:none}}
+ </style>
+ <header><b>✦ ANGET　/　星弦 Pro</b><span>● 仅此 Mac</span></header>
+@@ -14,6 +18,37 @@ button,input,select{font:inherit;border:0;border-radius:12px;background:#eeeafa;
+ <button class="primary">保存</button> <button type="reset">清空</button><div id="err" role="alert"></div></form>
+ <section><nav><input id="search" placeholder="搜索名称或域名"><select id="filter"></select><button id="export">导出 M3U</button></nav><p id="count"></p><div id="rows"></div></section></main>
++<section><h2>视频通话光影</h2>
++<div id="light">星弦 Pro · 配色预览</div>
++<nav><select id="place" aria-label="光影位置"><option value="0">底栏</option><option value="1">屏幕边缘</option><option value="2">两者</option></select><label>主色 <input id="ink" type="color" value="#ff478f"></label>
++<label><input type="checkbox" id="rainbow"> RGB 流光</label>
++<label>亮度 <input id="gain" type="range" value="76"></label>
++<label>流速 <input id="speed" type="range" value="50"></label></nav>
++<p>把主题码粘贴到 iPhone 的「千问语音与视频 → 视频通话光影」里。</p>
++<input id="themeCode" readonly aria-label="主题码"><button id="copyGlow">复制主题码</button>
++</section>
+ <script nonce="NONCE">
+ const el=id=>document.getElementById(id),form=el('editor'),types=['音乐','视频','直播','电台']
++function glow(){
++ const rgb=el('rainbow').checked,light=el('light'),speed=Number(el('speed').value),gain=Number(el('gain').value)
++ const ink=el('ink').value
++ el('ink').disabled=rgb
++ light.classList.toggle('rgb',rgb)
++ light.style.setProperty('--ink',ink)
++ light.style.animationDuration=String(3.14/(.28+speed/56))+'s'
++ light.style.animationPlayState=speed?'running':'paused'
++ const place=el('place').value
++ const dim='inset 0 0 0 100px rgba(25,20,36,'+(1-gain/100)+')'
++ const edge='inset 0 0 18px 2px '+ink+Math.round(255*gain/100).toString(16).padStart(2,'0')
++ light.style.backgroundImage=place==='1'?'none':''
++ light.style.boxShadow=place==='0'?dim:edge+', '+dim
++ el('themeCode').value=['XX1',ink.slice(1).toUpperCase(),gain,speed,Number(rgb)].join('-')+(place==='0'?'':'-'+place)
++ el('copyGlow').textContent='复制主题码'
++}
++for(const k of ['ink','gain','speed','rainbow','place'])el(k).oninput=glow
++el('copyGlow').onclick=async()=>{
++ try{await navigator.clipboard.writeText(el('themeCode').value);el('copyGlow').textContent='已复制'}
++ catch{el('themeCode').select();el('copyGlow').textContent='请手动复制'}
++}
++glow()
+ let items=[],editing=null,visible=[]
+ for(const k of types)for(const id of ['kind','filter'])el(id).add(new Option(k,k))
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+index 2d42834..0a0217a 100644
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -17,4 +17,7 @@ struct OmniSettings: View {
+     var body: some View {
+         Form {
++            Section("通话外观"){
++                NavigationLink {GlowSettings109()} label:{Label("视频通话光影",systemImage:"paintpalette.fill")}
++            }
+             Section("弥音与 Bot 共用") {
+                 SecureField("百炼 API Key",text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
+@@ -524,5 +527,17 @@ struct OmniScreen:View {
+                     }.accessibilityLabel(line.live ? "已接通，挂断":"未接通，取消并关闭")
+                 }
++                .frame(maxWidth:target.video ? .infinity : nil)
++                .padding(.vertical,target.video ? (shortVideo ? 3 : 9) : 0)
++                .background {
++                    if target.video && line.live {
++                        CallLight109(level:line.state=="正在回答" ? 0.85 : line.meter,muted:line.muted)
++                    }
++                }
+             }.padding(.horizontal,16).padding(.vertical,shortVideo ? 2 : 14).shadow(radius:3)
++        }.overlay {
++            if target.video && line.live {
++                EdgeLight109(level:line.state=="正在回答" ? 0.85 : line.meter,muted:line.muted,radius:48)
++                    .ignoresSafeArea().allowsHitTesting(false)
++            }
+         }.foregroundStyle(.white).preferredColorScheme(.dark)
+         .sheet(isPresented:$settings){NavigationStack {OmniSettings().toolbar{Button("完成"){settings=false}}}}
+@@ -796,2 +811,132 @@ private struct FloatingVideoPet108:View {
+     }
+ }
++
++private extension Glow109 {
++    var color:Color {
++        let rgb=Int(hex,radix:16) ?? 0xff478f
++        return Color(red:Double(rgb>>16)/255,green:Double((rgb>>8)&255)/255,blue:Double(rgb&255)/255)
++    }
++}
++
++private struct CallLight109:View {
++    let level:Double
++    let muted:Bool
++    @AppStorage("xx.glow109") private var code=Glow109().code
++    @Environment(\.accessibilityReduceMotion) private var still
++    @Environment(\.scenePhase) private var phase
++    @Environment(\.accessibilityReduceTransparency) private var solid
++    var body:some View {
++        let theme=Glow109(code) ?? Glow109()
++        let frozen=still || muted || phase != .active || theme.speed==0
++        let shape=RoundedRectangle(cornerRadius:30,style:.continuous)
++        ZStack {
++            shape.fill(.ultraThinMaterial)
++            shape.fill(Color.black.opacity(solid ? 0.9 : 0.36))
++            if theme.brightness>0 && theme.placement != 1 {
++                TimelineView(.animation(minimumInterval:1.0/24.0,paused:frozen)){ tick in
++                    let t=frozen ? 0.0 : tick.date.timeIntervalSinceReferenceDate*(0.28+Double(theme.speed)/56)
++                    let intensity=theme.strength(time:t,level:still ? 0.3 : level,paused:muted)
++                    Canvas { context,size in
++                        let w=size.width,h=size.height
++                        let rect=Path(CGRect(origin:.zero,size:size))
++                        for i in 0..<4 {
++                            let n=Double(i)
++                            let x=(n+0.5)/4+0.14*sin(t*0.8+n*1.6)
++                            let y=1.09+0.06*cos(t+n*2.1)
++                            let hue=(0.94+n*0.23+0.11*sin(t*0.61)).truncatingRemainder(dividingBy:1)
++                            let ink=theme.rainbow ? Color(hue:hue,saturation:0.86,brightness:1) : theme.color
++                            let spread=h*(0.54+0.31*intensity+0.08*sin(t+n))
++                            let colors=[ink.opacity(0.98),ink.opacity(0.57),ink.opacity(0)]
++                            context.fill(rect,with:.radialGradient(Gradient(colors:colors),center:CGPoint(x:w*x,y:h*y),startRadius:0,endRadius:spread))
++                        }
++                        context.fill(rect,with:.linearGradient(Gradient(colors:[.white.opacity(0.92),.white.opacity(0)]),startPoint:CGPoint(x:0,y:h),endPoint:CGPoint(x:0,y:h*0.83)))
++                    }.opacity(intensity)
++                }.clipShape(shape)
++            }
++            shape.strokeBorder(.white.opacity(0.27),lineWidth:0.8)
++        }.allowsHitTesting(false).accessibilityHidden(true)
++    }
++}
++
++private struct GlowSettings109:View {
++    @AppStorage("xx.glow109") private var code=Glow109().code
++    @State private var pasted=""
++    @State private var result=""
++    private var theme:Glow109 {Glow109(code) ?? Glow109()}
++    private func set<T>(_ key:WritableKeyPath<Glow109,T>,_ value:T){
++        var next=theme
++        next[keyPath:key]=value
++        code=next.code
++    }
++    private func slider(_ label:String,_ key:WritableKeyPath<Glow109,Int>)->some View {
++        VStack(alignment:.leading){
++            Text(label+"  "+String(theme[keyPath:key])+"%").font(.caption)
++            Slider(value:Binding(get:{Double(theme[keyPath:key])},set:{set(key,Int($0))}),in:0...100,step:1)
++                .accessibilityLabel(Text(label))
++        }
++    }
++    var body:some View {
++        Form {
++            Section("弥音与 Bot · 视频通话"){
++                Label("通话光影预览",systemImage:"waveform").foregroundStyle(.white)
++                    .frame(maxWidth:.infinity,minHeight:92).background(CallLight109(level:0.7,muted:false))
++                    .overlay{EdgeLight109(level:0.7,muted:false,radius:30)}
++                Picker("光影位置",selection:Binding(get:{theme.placement},set:{set(\.placement,$0)})){
++                    Text("底栏").tag(0)
++                    Text("屏幕边缘").tag(1)
++                    Text("两者").tag(2)
++                }.pickerStyle(.segmented)
++                Toggle("RGB 流光",isOn:Binding(get:{theme.rainbow},set:{set(\.rainbow,$0)}))
++                if !theme.rainbow {
++                    ColorPicker("主色",selection:Binding(get:{theme.color},set:{c in
++                        var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0
++                        if UIColor(c).getRed(&r,green:&g,blue:&b,alpha:&a) {
++                            let hex=[r,g,b].map{String(format:"%02X",Int((min(1,max(0,$0))*255).rounded()))}.joined()
++                            set(\.hex,hex)
++                        }
++                    }),supportsOpacity:false)
++                }
++                slider("亮度",\.brightness)
++                slider("流速",\.speed)
++                Button("恢复默认粉色"){code=Glow109().code}
++            }
++            Section("Mac 后台主题码"){
++                TextField("粘贴 XX1 主题码",text:$pasted).textInputAutocapitalization(.never).autocorrectionDisabled()
++                Button("应用配色"){
++                    guard let value=Glow109(pasted) else{result="主题码无效，已保留当前配色";return}
++                    code=value.code;result="已应用"
++                }
++                Text(result).font(.caption)
++                Text("亮度调为零可关闭流光。配置自动保存在此设备。").font(.footnote)
++            }
++        }.navigationTitle("视频通话光影")
++    }
++}
++
++private struct EdgeLight109:View {
++    let level:Double
++    let muted:Bool
++    let radius:CGFloat
++    @AppStorage("xx.glow109") private var code=Glow109().code
++    @Environment(\.accessibilityReduceMotion) private var still
++    @Environment(\.scenePhase) private var phase
++    var body:some View {
++        let theme=Glow109(code) ?? Glow109()
++        let frozen=still || muted || phase != .active || theme.speed==0
++        if theme.placement != 0 && theme.brightness>0 {
++            TimelineView(.animation(minimumInterval:1.0/24.0,paused:frozen)){ tick in
++                let t=frozen ? 0.0 : tick.date.timeIntervalSinceReferenceDate*(0.28+Double(theme.speed)/56)
++                let gain=theme.strength(time:t,level:still ? 0.3 : level,paused:muted)
++                let base=theme.color
++                let palette:[Color]=theme.rainbow ? [.pink,.orange,.mint,.cyan,.indigo,.purple,.pink] : [base,.white,base,base.opacity(0.25),base,.white,base]
++                let light=AngularGradient(colors:palette,center:.center,angle:.radians(t*0.48))
++                let outline=RoundedRectangle(cornerRadius:radius,style:.continuous)
++                ZStack {
++                    outline.strokeBorder(light,lineWidth:14).blur(radius:10).opacity(0.65)
++                    outline.strokeBorder(light,lineWidth:5).blur(radius:2.5)
++                    outline.strokeBorder(light,lineWidth:1.5)
++                }.opacity(gain).clipShape(outline)
++            }.allowsHitTesting(false).accessibilityHidden(true)
++        }
++    }
++}
+diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
+index 2d54650..67eb7c5 100644
+--- a/app/DshIOS/Views/OmniWire.swift
++++ b/app/DshIOS/Views/OmniWire.swift
+@@ -394,2 +394,26 @@ struct PetDock108 {
+     }
+ }
++
++struct Glow109:Equatable {
++    var hex="FF478F"
++    var brightness=76
++    var speed=50
++    var placement=0
++    var rainbow=false
++    var code:String {"XX1-\(hex)-\(brightness)-\(speed)-\(rainbow ? 1 : 0)"+(placement==0 ? "" : "-"+String(placement))}
++    init(){}
++    init?(_ raw:String){
++        let parts=raw.trimmingCharacters(in:.whitespacesAndNewlines).uppercased().components(separatedBy:"-")
++        if parts.count==6 {guard let style=Int(parts[5]),(0...2).contains(style) else{return nil};placement=style}
++        guard (5...6).contains(parts.count),parts[0]=="XX1",parts[1].utf8.count==6,
++              parts[1].allSatisfy({$0.isHexDigit}),UInt32(parts[1],radix:16) != nil,
++              let b=Int(parts[2]),let s=Int(parts[3]),(0...100).contains(b),(0...100).contains(s),
++              ["0","1"].contains(parts[4]) else{return nil}
++        hex=parts[1];brightness=b;speed=s;rainbow=parts[4]=="1"
++    }
++    func strength(time:Double,level:Double,paused:Bool)->Double {
++        let gain=Double(brightness)/100
++        if paused {return gain*0.28}
++        return gain*(0.53+0.11*sin(time*1.7)+0.36*max(0,min(level,1)))
++    }
++}
+diff --git a/app/project.yml b/app/project.yml
+index 6930c8b..21f4976 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -31,5 +31,5 @@ settings:
+     # App Store and GitHub releases do bump it, or the update check never sees them.
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "108"
++    CURRENT_PROJECT_VERSION: "109"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+     SWIFT_EMIT_LOC_STRINGS: YES
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index 55f6055..d31e833 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -44,5 +44,5 @@ cd "$stage"
+ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 108
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 109
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+ echo "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Omni.swift b/verification/Omni.swift
+index 9260215..ea8b05a 100644
+--- a/verification/Omni.swift
++++ b/verification/Omni.swift
+@@ -7,4 +7,16 @@ import AVFoundation
+         verify107()
+         verify108()
++        precondition(Glow109("XX1-FF478F-76-50-0-2")?.placement==2)
++        precondition(Glow109("XX1-FF478F-76-50-0-3")==nil)
++        let pink=Glow109()
++        precondition(pink.code=="XX1-FF478F-76-50-0" && Glow109(pink.code)==pink)
++        precondition(Glow109("XX1-00ffaa-100-0-1")?.rainbow==true)
++        for bad in ["","XX1-zzzzzz-10-1-1","XX1-FFFFFF-101-40-0","XX1-000000-50-50-3"] {precondition(Glow109(bad)==nil)}
++        for t in 0...100 {
++            let x=pink.strength(time:Double(t),level:1,paused:false)
++            precondition(x>pink.strength(time:Double(t),level:0,paused:false) && x<=1)
++            precondition(pink.strength(time:Double(t),level:1,paused:true)==pink.strength(time:0,level:0,paused:true))
++        }
++        print("109 · theme validation, pink default, audio gain and mute PASS")
+         verifyCall106()
+         let format=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
+diff --git a/verification/admin.cjs b/verification/admin.cjs
+index f2f84dd..4f89f19 100644
+--- a/verification/admin.cjs
++++ b/verification/admin.cjs
+@@ -9,4 +9,9 @@ const p=await b.newPage({viewport:{width:1190,height:720}});p.setDefaultTimeout(
+ p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.log(e.message))
+ await p.goto(url);await p.waitForSelector('#count:not(:empty)')
++assert.equal(await p.inputValue('#themeCode'),'XX1-FF478F-76-50-0')
++await p.fill('#ink','#aabbcc');await p.fill('#gain','36');await p.fill('#speed','87');await p.check('#rainbow')
++assert.equal(await p.inputValue('#themeCode'),'XX1-AABBCC-36-87-1')
++await p.selectOption('#place','2');assert.equal(await p.inputValue('#themeCode'),'XX1-AABBCC-36-87-1-2')
++console.log('109 · Mac theme code and RGB controls PASS')
+ const save=()=>p.click('button.primary')
+ await p.fill('#title','山海');await p.fill('#url','https://example.org/radio');await p.selectOption('#kind','电台');await save();await p.waitForSelector('article')
