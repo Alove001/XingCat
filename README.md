@@ -1,6 +1,6 @@
-# 星弦 Pro 10.0 (105) · 连接与影音
+# 星弦 Pro 10.0 (106) · 语音收音与自动断句
 
-基线为 anget-v10-build104 源分支 ea5dc8c4a3b7388d9a72e531eec18e2dba5c2cbe。增量中已包含 104 编译产物分支的修正，勿重复应用。使用 Node 24、完整 Xcode、XcodeGen，在分支根目录执行。
+基于 anget-v10-build105 的 27eb05330890e6bea559ae8d411dd645a417240f。构建脚本已合入 Build 105 交付分支的修复和本轮 Audio106.patch。不要重复打补丁。使用 Node 24、完整 Xcode、XcodeGen，在分支根目录执行。
 
 ```bash
 bash build-anget.sh test
@@ -28,3 +28,11 @@ bash build-anget.sh build
 ## 网易云音乐
 
 影音 → 网易云音乐，输入关键词或粘贴网易云分享链接，可在应用内打开官网。登录、播放和曲目可用范围由平台决定。自建接口为可选项，展开后填写自己信任的 HTTPS 服务根地址，不含账号、密码或查询参数。按 https://binaryify.github.io/NeteaseCloudMusicApi/ 的 /cloudsearch 与 /playlist/track/all 读取歌曲信息，支持翻页。读取歌单请用数字 ID 或含 playlist 和 id 的完整链接。短链可直接在官网打开。应用不把网页登录 Cookie 发给自建服务。验收使用模拟返回值，未部署后端。
+
+## 通话回归测试
+
+弥音、Bot 语音与视频共享一条通话链路。默认关闭「由千问自动断句」，保留原地域、模型、音色与钥匙串。按真实输入格式重建转换器。手机按音量初筛，保留开头 400 毫秒，停顿约 700 毫秒后提交，连续输入最多 16 秒一轮。收到 input_audio_buffer.committed 后再发 response.create。等待及播放时暂停上传，等回放结束再说下一句。环境噪声可能触发误判。打开云端断句可恢复打断。设置内连接测试仅验证会话建立。
+
+使用合成 PCM 和模拟 WebSocket 事件，验证两个回合、静音与挂断、错误、相机帧晚于首个音频包、音频回放结束恢复，勿用私人密钥。真机观察音量条、听到你了、语音已发送、千问正在思考、正在回答。覆盖外放与蓝牙。没有测试的项目单列说明。
+
+协议依据 https://help.aliyun.com/zh/model-studio/realtime
