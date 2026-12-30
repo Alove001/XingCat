@@ -1,0 +1,1023 @@
+diff --git a/app/Companion/mio-full.html b/app/Companion/mio-full.html
+index 89fda21..cf3e0ce 100644
+--- a/app/Companion/mio-full.html
++++ b/app/Companion/mio-full.html
+@@ -86,3 +86,3 @@ return new Response(r.body,{status:r.status,headers:{'Content-Type':'application
+ <div class="glass" style="position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 54px);padding:10px 14px"><b id="calltitle">通话</b><div id="calltext"><small>连接中…</small></div></div>
+-<div id="callbar"><button onclick="flipCam()">切换镜头</button><button onclick="visionLook()">👁 让弥音看看</button><button onclick="talkInCall()">🎤 说话</button><button onclick="endCall()" style="background:rgba(255,60,80,.6)">挂断</button></div></div>
++<div id="callbar"></div></div>
+ 
+@@ -124,3 +124,3 @@ async function qwen(messages,model,signal){if(!key())throw new Error('未填千
+ 
+-function voiceIn(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('当前环境不支持语音识别');return}stopListen();const id=listenEpoch;const r=recognizer=new SR();r.lang='zh-CN';r.onresult=e=>{if(id!==listenEpoch||!$('chat').classList.contains('on')||document.hidden)return;const text=e.results[0][0].transcript;$('inp').value=text;send()};r.onerror=e=>{if(id===listenEpoch&&e.error!=='aborted')alert('语音识别失败：'+e.error)};r.start()}
++function voiceIn(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('当前环境不支持语音识别');return}stopListen();const id=listenEpoch;const r=recognizer=new SR();r.lang='zh-CN';r.onresult=e=>{if(id!==listenEpoch||!$('chat').classList.contains('on')||document.hidden)return;const text=e.results[0][0].transcript;$('inp').value+=text;$('inp').dispatchEvent(new Event('input'));$('inp').focus()};r.onerror=e=>{if(id===listenEpoch&&e.error!=='aborted')alert('语音识别失败：'+e.error)};r.start()}
+ const VOICES=[['Mio 甜美','Chelsie'],['Luna 御姐','Katerina'],['Iris 知性','Maia'],['Yuki 元气','Bella'],['Nova 科技','Elias'],['Aria 舒缓','Seren'],['Atlas 磁性','Andre'],['Orion 理工','Kai'],['Leo 阳光','Ethan'],['Victor 播音','Neil'],['Arthur 英伦','Arthur'],['Nexus 中性','Lenn']];
+@@ -213,8 +213,8 @@ let stream=null,facing='user',isVideo=false;
+ 
+-async function visionLook(){const id=callEpoch;if(!stream||!$('self').videoWidth){alert('先打开视频通话摄像头');return}const v=$('self'),c=document.createElement('canvas');c.width=640;c.height=480;c.getContext('2d').drawImage(v,0,0,640,480);
+- $('calltext').textContent='弥音正在看…';
+- try{const out=await qwen([{role:'user',content:[{type:'text',text:'你是弥音，看看画面里有什么，简短温柔地告诉老板。'},{type:'image_url',image_url:{url:c.toDataURL('image/jpeg',.7)}}]}],'qwen-vl-plus');if(id!==callEpoch)return;$('calltext').textContent=out;speak(out)}catch(e){$('calltext').textContent='视觉失败：'+e.message}}
+-function talkInCall(){unlockAudio();const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('不支持语音识别');return}const id=callEpoch;stopVoice();stopListen();const listen=listenEpoch;const r=recognizer=new SR();r.lang='zh-CN';
+- r.onresult=async e=>{if(id!==callEpoch||listen!==listenEpoch||!$('call').classList.contains('on'))return;const t=e.results[0][0].transcript;$('calltext').textContent='老板：'+t;try{const out=await qwen([{role:'system',content:'你是弥音，称用户老板，简短温柔。'},{role:'user',content:t}]);if(id!==callEpoch||listen!==listenEpoch)return;$('calltext').textContent=out;speak(out.replace(/（.*?）/g,''))}catch(err){if(id===callEpoch)$('calltext').textContent='失败：'+redact(err.message)}};
+- r.onerror=e=>id===callEpoch&&listen===listenEpoch&&e.error!=='aborted'&&alert('识别失败：'+e.error);r.start()}
++
++
++
++
++
++
+ 
+@@ -345,2 +345,2 @@ if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('homevid').autoplay
+ </script>
+-</body></html>
+\ No newline at end of file
++</body></html>
+diff --git a/app/Companion/v7.css b/app/Companion/v7.css
+index 931f267..2781f9b 100644
+--- a/app/Companion/v7.css
++++ b/app/Companion/v7.css
+@@ -120 +120,10 @@ body.typing #chat.on{padding-top:calc(env(safe-area-inset-top) + 56px)}
+ @media(prefers-color-scheme:light){#top #weather,#top #wtemp,#top #wcond,#top .wglass{color:#211d36!important}}
++#top #weather #wbg{object-fit:contain!important;object-position:center;opacity:.83;filter:brightness(.74)}
++#top .wglass{background:linear-gradient(90deg,#17131eaa,transparent)!important;text-shadow:0 1px 4px #111}
++#chat #compose104{display:flex;flex:none;align-items:center;gap:2px;border:1px solid #fff4;background:#19172899;backdrop-filter:blur(24px);border-radius:27px;padding:4px;margin:0}
++#compose104 #inp{flex:1;width:0;min-width:0;background:none;border:none;padding:10px 3px;line-height:22px;color:white}
++#chat #compose104 button{display:grid;place-items:center;flex:0 0 44px;height:44px;padding:0;font-size:22px;background:none}
++#chat #compose104 #send{background:#b82770;border-radius:50%}
++#chat #compose104 #stopChat{font-size:14px}
++#chat #attach104[hidden],#chat #compose104 [hidden]{display:none!important}
++#chat #attach104{padding:10px;border-radius:24px;background:#171723b0;backdrop-filter:blur(26px)}
+diff --git a/app/Companion/v7.js b/app/Companion/v7.js
+index 81a0580..5ed5876 100644
+--- a/app/Companion/v7.js
++++ b/app/Companion/v7.js
+@@ -106,3 +106,3 @@ function lockChat(on){
+   document.querySelectorAll('#chat .row button').forEach(b=>{if(b.id!=='stopChat')b.disabled=on});
+-  $('send').textContent=on?'处理中…':'发送';
++  $('send').textContent='↑';
+   const stop=$('stopChat');if(stop)stop.hidden=!on;
+@@ -324,23 +324,8 @@ function chatVisible(){
+ }
+-async function camera(){
+-  const id=++callEpoch;
+-  stream?.getTracks().forEach(track=>track.stop());stream=null;
+-  try{
+-    const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+-    if(id!==callEpoch||!$('call').classList.contains('on')||document.hidden){media.getTracks().forEach(track=>track.stop());return}
+-    stream=media;$('self').srcObject=media;
+-    $('calltext').textContent='仅本机预览，点「让弥音看看」发送一帧给千问。';
+-  }catch(e){if(id===callEpoch)$('calltext').textContent='无法打开摄像头 · '+e.message}
+-}
+ function startCall(video){
+-  if(window.embeddedStar)window.webkit?.messageHandlers?.star?.postMessage({action:'callStarted'});
+-  unlockAudio();isVideo=video;callEpoch++;
+-  $('call').classList.add('on');$('calltitle').textContent=video?'视频通话':'语音通话';
+-  $('calltext').textContent='点「说话」进行单轮语音识别和千问问答。';
+-  $('self').hidden=!video;
+-  [...$('callbar').children].slice(0,2).forEach(b=>b.hidden=!video);
+-  if(video)camera();
+-  speak('老板，我在呢，想和我说什么？');
+-}
+-function flipCam(){facing=facing==='user'?'environment':'user';camera()}
++  endCall();
++  if(window.embeddedStar&&window.webkit?.messageHandlers?.star){
++    window.webkit.messageHandlers.star.postMessage({action:'callStarted',video:video?'1':'0'});
++  }else alert('请从星弦 Pro 陪伴首页发起实时通话');
++}
+ function endCall(){
+@@ -536,4 +521,3 @@ window.addEventListener('DOMContentLoaded',()=>{
+  const k='cat.city.'+currentCity()[0],f=file.files[0];if(!f)return;
+- try{const img=await createImageBitmap(f),cv=document.createElement('canvas');cv.width=540;cv.height=180;
+- const s=Math.max(540/img.width,180/img.height);cv.getContext('2d').drawImage(img,(540-img.width*s)/2,(180-img.height*s)/2,img.width*s,img.height*s);img.close();
++ try{const img=await createImageBitmap(f),cv=document.createElement('canvas');const s=Math.min(1,1024/Math.max(img.width,img.height));cv.width=Math.max(1,Math.round(img.width*s));cv.height=Math.max(1,Math.round(img.height*s));cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);img.close();
+  localStorage.setItem(k,cv.toDataURL('image/jpeg',.79));cityPhoto()}catch{note('照片未保存，请换一张或清理空间')}file.value=''
+@@ -542 +526,15 @@ window.addEventListener('DOMContentLoaded',()=>{
+ })
++
++document.addEventListener('DOMContentLoaded',()=>{
++ const field=$('inp'),sendBtn=$('send'),stop=$('stopChat'),tray=$('chatimg').closest('#chat').querySelector('.row'),row=sendBtn.parentElement;
++ const mic=row.querySelector('[onclick="voiceIn()"]');
++ tray.id='attach104';tray.hidden=true;
++ const plus=button('＋',()=>{tray.hidden=!tray.hidden;plus.setAttribute('aria-expanded',String(!tray.hidden))});
++ plus.setAttribute('aria-label','附件和生图');tray.addEventListener('click',()=>tray.hidden=true)
++ row.id='compose104';field.rows=1;row.replaceChildren(plus,field,mic,sendBtn,stop);
++ mic.setAttribute('aria-label','语音输入');mic.textContent='';mic.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>';
++ sendBtn.textContent='↑';sendBtn.setAttribute('aria-label','发送');
++ const update=()=>{sendBtn.hidden=!field.value.trim()||!stop.hidden;mic.hidden=!stop.hidden;field.style.height='auto';field.style.height=Math.min(96,Math.max(42,field.scrollHeight))+'px'};
++ field.addEventListener('input',update);field.addEventListener('focus',()=>{tray.hidden=true;update()});
++ new MutationObserver(update).observe(stop,{attributes:true,attributeFilter:['hidden']});update()
++})
+diff --git a/app/DshIOS/LiveActivityController.swift b/app/DshIOS/LiveActivityController.swift
+index 2e1447a..8881dea 100644
+--- a/app/DshIOS/LiveActivityController.swift
++++ b/app/DshIOS/LiveActivityController.swift
+@@ -206,3 +206,11 @@ final class LiveActivityController {
+         state.phase = .done
+-        state.detail = nil
++        state.detail = state.step.map { "最后一步 · "+$0 } ?? "打开会话查看结果"
++        if let model=app?.localSessions.all.first(where:{$0.sessionId==state.sessionId}),
++           case .assistant(let turn,_,_,let end)?=model.items.last, let end, end>=state.startedAt {
++            switch model.turnInfo[turn]?.closedKind {
++            case "error": state.detail="处理失败 · 打开会话查看原因"
++            case "aborted","interrupted": state.detail="任务已停止"
++            default: state.detail="已完成 · 打开会话查看结果"
++            }
++        }
+         state.step = nil
+@@ -212,3 +220,3 @@ final class LiveActivityController {
+         state.endedAt = endedAt
+-        let policy: ActivityUIDismissalPolicy = onScreen ? .immediate : .after(.now.addingTimeInterval(5 * 60))
++        let policy: ActivityUIDismissalPolicy = onScreen ? .after(.now.addingTimeInterval(12)) : .after(.now.addingTimeInterval(5 * 60))
+         if !onScreen { finished = activity }
+diff --git a/app/DshIOS/MiniApps/AngetTemplateCopy.swift b/app/DshIOS/MiniApps/AngetTemplateCopy.swift
+index 5acde24..5e1672f 100644
+--- a/app/DshIOS/MiniApps/AngetTemplateCopy.swift
++++ b/app/DshIOS/MiniApps/AngetTemplateCopy.swift
+@@ -21,3 +21,5 @@ enum AngetTemplateCopy {
+         let raw=try String(contentsOf:model,encoding:.utf8)
+-        guard let start=raw.range(of:"title="),let end=raw.firstIndex(of:"\n"),start.upperBound<=end else { throw CocoaError(.fileReadCorruptFile) }
++        guard let start=raw.range(of:"title=") else { throw CocoaError(.fileReadCorruptFile) }
++        let end=raw[start.upperBound...].firstIndex(of:"\n") ?? raw.endIndex
++        guard start.upperBound<=end else { throw CocoaError(.fileReadCorruptFile) }
+         let safe=String(decoding:try JSONEncoder().encode(title),as:UTF8.self)
+diff --git a/app/DshIOS/MiniApps/MiniAppExamples/anget-list/model.js b/app/DshIOS/MiniApps/MiniAppExamples/anget-list/model.js
+index cd517b1..07f8d45 100644
+--- a/app/DshIOS/MiniApps/MiniAppExamples/anget-list/model.js
++++ b/app/DshIOS/MiniApps/MiniAppExamples/anget-list/model.js
+@@ -1,2 +1,4 @@
+-export const mode='list',key='records.v1',title="逐项清单"
++export const mode='list'
++export const key='records.v1'
++export const title="逐项清单"
+ export function valid(v){
+diff --git a/app/DshIOS/MiniApps/MiniAppExamples/anget-money/model.js b/app/DshIOS/MiniApps/MiniAppExamples/anget-money/model.js
+index 178c6b0..a522b44 100644
+--- a/app/DshIOS/MiniApps/MiniAppExamples/anget-money/model.js
++++ b/app/DshIOS/MiniApps/MiniAppExamples/anget-money/model.js
+@@ -1,2 +1,4 @@
+-export const mode='money',key='records.v1',title="日常支出"
++export const mode='money'
++export const key='records.v1'
++export const title="日常支出"
+ export function valid(v){
+diff --git a/app/DshIOS/MiniApps/MiniAppExamples/anget-note/model.js b/app/DshIOS/MiniApps/MiniAppExamples/anget-note/model.js
+index 1409b37..8f4b3be 100644
+--- a/app/DshIOS/MiniApps/MiniAppExamples/anget-note/model.js
++++ b/app/DshIOS/MiniApps/MiniAppExamples/anget-note/model.js
+@@ -1,2 +1,4 @@
+-export const mode='note',key='records.v1',title="随手记"
++export const mode='note'
++export const key='records.v1'
++export const title="随手记"
+ export function valid(v){
+diff --git a/app/DshIOS/MiniApps/MiniAppServer.swift b/app/DshIOS/MiniApps/MiniAppServer.swift
+index a202c53..db0c6ee 100644
+--- a/app/DshIOS/MiniApps/MiniAppServer.swift
++++ b/app/DshIOS/MiniApps/MiniAppServer.swift
+@@ -321,4 +321,7 @@ final class MiniAppCompiler: @unchecked Sendable {
+         if widget { options["jsxImportSource"] = "fishpocket/widget" }
++        // Sucrase's imports transform keeps only the first binding of `export const a = 1, b = 2`.
++        // Widget scripts run that CommonJS, and the later names throw in strict mode.
++        let input = widget ? Self.splitExportLists(source) : source
+         context.exception = nil
+-        let result = context.objectForKeyedSubscript("sucrase")?.objectForKeyedSubscript("transform")?.call(withArguments: [source, options])
++        let result = context.objectForKeyedSubscript("sucrase")?.objectForKeyedSubscript("transform")?.call(withArguments: [input, options])
+         if let exception = context.exception {
+@@ -337,3 +340,100 @@ final class MiniAppCompiler: @unchecked Sendable {
+     /// are compiled starts the cache over and publishes every app again.
+-    static let version = "sucrase-3.35.1-1\u{0}"
++    static let version = "sucrase-3.35.1-2\u{0}"
++
++    /// One `export const`/`let`/`var` per binding, so the widget compiler exports every name.
++    static func splitExportLists(_ source: String) -> String {
++        let chars = Array(source)
++        var out = ""
++        var i = 0
++        var depth = 0
++        while i < chars.count {
++            if let next = skipQuoted(chars, i) { out += String(chars[i..<next]); i = next; continue }
++            if chars[i] == "/", i + 1 < chars.count, chars[i + 1] == "/" {
++                let end = chars[i...].firstIndex(of: "\n") ?? chars.count
++                out += String(chars[i..<end]); i = end; continue
++            }
++            if chars[i] == "/", i + 1 < chars.count, chars[i + 1] == "*" {
++                var end = i + 2
++                while end + 1 < chars.count, !(chars[end] == "*" && chars[end + 1] == "/") { end += 1 }
++                end = min(chars.count, end + 2)
++                out += String(chars[i..<end]); i = end; continue
++            }
++            if depth == 0, startsExportList(chars, i), let split = splitExportList(chars, i) {
++                out += split.text
++                i = split.end
++                continue
++            }
++            switch chars[i] {
++            case "{", "(", "[": depth += 1
++            case "}", ")", "]": depth = max(0, depth - 1)
++            default: break
++            }
++            out.append(chars[i])
++            i += 1
++        }
++        return out
++    }
++
++    private static func startsExportList(_ chars: [Character], _ i: Int) -> Bool {
++        guard i == 0 || !(chars[i - 1].isLetter || chars[i - 1].isNumber || chars[i - 1] == "_" || chars[i - 1] == "$") else { return false }
++        let rest = String(chars[i...])
++        return rest.hasPrefix("export const ") || rest.hasPrefix("export let ") || rest.hasPrefix("export var ")
++            || rest.hasPrefix("export const\n") || rest.hasPrefix("export let\n") || rest.hasPrefix("export var\n")
++    }
++
++    private static func splitExportList(_ chars: [Character], _ start: Int) -> (text: String, end: Int)? {
++        var i = start + "export ".count
++        while i < chars.count, chars[i].isWhitespace { i += 1 }
++        let kindStart = i
++        while i < chars.count, chars[i].isLetter { i += 1 }
++        let kind = String(chars[kindStart..<i])
++        guard kind == "const" || kind == "let" || kind == "var" else { return nil }
++        var parts: [String] = []
++        var partStart = i
++        var depth = 0
++        while i < chars.count {
++            if let next = skipQuoted(chars, i) { i = next; continue }
++            let c = chars[i]
++            if c == "/" && i + 1 < chars.count && (chars[i + 1] == "/" || chars[i + 1] == "*") { return nil }
++            if "{([".contains(c) { depth += 1 }
++            else if "})]".contains(c) { depth -= 1; if depth < 0 { return nil } }
++            else if depth == 0 && (c == ";" || c == "\n") {
++                let piece = String(chars[partStart..<i]).trimmingCharacters(in: .whitespacesAndNewlines)
++                if !piece.isEmpty { parts.append(piece) }
++                let end = c == ";" ? i + 1 : i
++                guard parts.count > 1, parts.allSatisfy(isSimpleBinding) else { return nil }
++                let text = parts.map { "export \(kind) \($0);" }.joined(separator: "\n") + (c == "\n" ? "\n" : "")
++                return (text, end)
++            } else if depth == 0 && c == "," {
++                let piece = String(chars[partStart..<i]).trimmingCharacters(in: .whitespacesAndNewlines)
++                guard !piece.isEmpty else { return nil }
++                parts.append(piece)
++                partStart = i + 1
++            }
++            i += 1
++        }
++        let piece = String(chars[partStart..<i]).trimmingCharacters(in: .whitespacesAndNewlines)
++        if !piece.isEmpty { parts.append(piece) }
++        guard parts.count > 1, parts.allSatisfy(isSimpleBinding) else { return nil }
++        return (parts.map { "export \(kind) \($0);" }.joined(separator: "\n"), i)
++    }
++
++    private static func isSimpleBinding(_ piece: String) -> Bool {
++        guard let eq = piece.firstIndex(of: "=") else { return false }
++        let name = piece[..<eq].trimmingCharacters(in: .whitespaces)
++        guard let first = name.first, first.isLetter || first == "_" || first == "$" else { return false }
++        return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" }
++    }
++
++    private static func skipQuoted(_ chars: [Character], _ i: Int) -> Int? {
++        let q = chars[i]
++        guard q == "\"" || q == "'" || q == "`" else { return nil }
++        var j = i + 1
++        while j < chars.count {
++            if chars[j] == "\\" { j += 2; continue }
++            if chars[j] == q { return j + 1 }
++            j += 1
++        }
++        return chars.count
++    }
+ 
+diff --git a/app/DshIOS/PhoneControl/AngetActions.swift b/app/DshIOS/PhoneControl/AngetActions.swift
+index 0a7c034..a30783a 100644
+--- a/app/DshIOS/PhoneControl/AngetActions.swift
++++ b/app/DshIOS/PhoneControl/AngetActions.swift
+@@ -14,2 +14,4 @@ struct AngetActions:View {
+     @State private var prefix=""
++    @AppStorage("anget.shortcut104") private var shortcut=""
++    @State private var askShortcut=false
+     @State private var kind:AngetCommand = .agent
+@@ -21,2 +23,7 @@ struct AngetActions:View {
+     @State private var agentDraft=""
++    init(available:Bool,initialInstruction:String="") {
++        self.available=available
++        self.initialInstruction=initialInstruction
++        _instruction=State(initialValue:initialInstruction)
++    }
+ 
+@@ -25,2 +32,6 @@ struct AngetActions:View {
+         Section("星弦 · 手机指令") {
++            DisclosureGroup("使用我的快捷指令"){
++                Text("先在系统快捷指令中创建或选用你信任的指令，用“快捷指令输入”接收文字。下面填写名称。语音或文字输入后点预览，核对后才运行。")
++                TextField("快捷指令名称",text:$shortcut)
++            }
+             TextField("例如 在淘宝搜索蓝牙耳机",text:$instruction,axis:.vertical)
+@@ -66,2 +77,12 @@ struct AngetActions:View {
+                 }.disabled(preview.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
++                if !shortcut.isEmpty {
++                    Button("运行快捷指令 · "+shortcut){askShortcut=true}.disabled(preview.isEmpty || voice.active)
++                        .confirmationDialog("将文字传给“"+shortcut+"”并运行？",isPresented:$askShortcut,titleVisibility:.visible){
++                            Button("确认运行"){
++                                var c=URLComponents(string:"shortcuts://run-shortcut")
++                                c?.queryItems=[URLQueryItem(name:"name",value:shortcut),URLQueryItem(name:"input",value:"text"),URLQueryItem(name:"text",value:preview)]
++                                if let url=c?.url {open(url){ok in feedback=ok ? "已交给快捷指令，请在系统中核对结果":"打开失败"}}
++                            }
++                        } message:{Text(verbatim:preview)}
++                }
+                 Button("交给智能体 · 核对任务"){agentDraft=preview==kind.content(clean) ? clean : preview;reviewAgent=true}.disabled(!available || preview.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+@@ -71,3 +92,4 @@ struct AngetActions:View {
+         }
+-        .onAppear { if !didFill { didFill=true;instruction=initialInstruction } }
++        .onAppear { if !didFill { didFill=true; if instruction.isEmpty { instruction=initialInstruction } } }
++        .onChange(of:initialInstruction){_,value in if instruction.isEmpty && !value.isEmpty { didFill=true; instruction=value } }
+         .onChange(of:voice.transcript){_,words in if !words.isEmpty {instruction=prefix+words}}
+diff --git a/app/DshIOS/PhoneControl/AngetCommand.swift b/app/DshIOS/PhoneControl/AngetCommand.swift
+index b23fcd3..09678bb 100644
+--- a/app/DshIOS/PhoneControl/AngetCommand.swift
++++ b/app/DshIOS/PhoneControl/AngetCommand.swift
+@@ -5,6 +5,7 @@ enum AngetCommand:String,CaseIterable {
+     static func infer(_ text:String)->Self {
+-        if text.contains("微信") {return .chat}
+-        if text.contains("淘宝") || text.contains("天猫") {return .shop}
+-        if ["短信","发信息","发消息","iMessage"].contains(where:{text.contains($0)}) {return .message}
+-        return .agent
++        let groups:[(Self,[String])] = [(.message,["短信","发信息","发消息","iMessage"]),(.chat,["微信"]),(.shop,["淘宝","天猫"])]
++        return groups.compactMap { kind,markers -> (Self,String.Index)? in
++            guard let first=markers.compactMap({text.range(of:$0)?.lowerBound}).min() else{return nil}
++            return (kind,first)
++        }.min(by:{$0.1<$1.1})?.0 ?? .agent
+     }
+@@ -14,8 +15,5 @@ enum AngetCommand:String,CaseIterable {
+         let markers=self == .shop ? ["搜索","搜一下","搜一搜","查找","搜","买"] : ["内容是","内容为","说","：",":"]
+-        for marker in markers {
+-            if let range=raw.range(of:marker) {
+-                return String(raw[range.upperBound...]).trimmingCharacters(in:.whitespacesAndNewlines)
+-            }
+-        }
+-        return raw
++        let ranges=markers.compactMap {raw.range(of:$0)}
++        guard let start=ranges.map({$0.lowerBound}).min(),let end=ranges.filter({$0.lowerBound==start}).map({$0.upperBound}).max() else{return raw}
++        return String(raw[end...]).trimmingCharacters(in:.whitespacesAndNewlines)
+     }
+diff --git a/app/DshIOS/Views/BotChatView.swift b/app/DshIOS/Views/BotChatView.swift
+index 6c4bdd6..be638df 100644
+--- a/app/DshIOS/Views/BotChatView.swift
++++ b/app/DshIOS/Views/BotChatView.swift
+@@ -20,3 +20,3 @@ struct BotChatView: View {
+             ConversationView(sessionId: bot.sessionId, selection: $selection, openDrawer: nil, bot: BotChrome(
+-                title: AnyView(Button { detailOpen = true } label: { BotAvatar(bot: bot, size: 40, live: true).frame(width: 44, height: 44).contentShape(Circle()) }
++                title: AnyView(Button { detailOpen = true } label: { BotAvatar(bot: bot, size: 50, live: true).frame(width: 50, height: 44).contentShape(Circle()) }
+                     .buttonStyle(.plain)
+diff --git a/app/DshIOS/Views/ComposerView.swift b/app/DshIOS/Views/ComposerView.swift
+index ed5cf3a..c30de56 100644
+--- a/app/DshIOS/Views/ComposerView.swift
++++ b/app/DshIOS/Views/ComposerView.swift
+@@ -123,2 +123,3 @@ struct ComposerView: View {
+     /// The call button found no Volcengine key: the call settings, as a sheet.
++    @State private var omni: OmniTarget?
+     @State private var callSetup = false
+@@ -175,9 +176,11 @@ struct ComposerView: View {
+         .toolbar {
+-            if directBot != nil {
++            if let b=directBot {
+                 ToolbarItem(placement: .topBarTrailing) {
+-                    Button(action: startCall) {
+-                        Image(systemName: "phone.fill").frame(width: 38, height: 38).contentShape(Circle())
+-                    }
+-                    .accessibilityLabel("语音通话")
+-                    .disabled(!callOffered || voice.phase != .idle)
++                    Menu {
++                        Button { omni=OmniTarget(name:b.name,video:false,role:b.role) } label:{Label("千问语音",systemImage:"phone")}
++                        Button { omni=OmniTarget(name:b.name,video:true,role:b.role) } label:{Label("千问视频",systemImage:"video")}
++                        Button("原有语音线路",action:startCall).disabled(!callOffered)
++                    } label:{ Image(systemName:"phone.fill").frame(width:38,height:38) }
++                    .accessibilityLabel("语音与视频通话")
++                    .disabled(voice.phase != .idle)
+                 }
+@@ -185,2 +188,3 @@ struct ComposerView: View {
+         }
++        .fullScreenCover(item:$omni){OmniScreen(target:$0)}
+         .task(id: pendingDraft) {
+diff --git a/app/DshIOS/Views/ConversationView.swift b/app/DshIOS/Views/ConversationView.swift
+index 366296a..bba2c8a 100644
+--- a/app/DshIOS/Views/ConversationView.swift
++++ b/app/DshIOS/Views/ConversationView.swift
+@@ -442,3 +442,3 @@ struct ConversationView: View {
+             if let nameplate = bot?.nameplate {
+-                nameplate.padding(.horizontal, 48).padding(.bottom, 6)
++                nameplate.padding(.horizontal, 48).padding(.top, 5).padding(.bottom, 6)
+                     .frame(maxWidth: .infinity)
+diff --git a/app/DshIOS/Views/ElyraView.swift b/app/DshIOS/Views/ElyraView.swift
+index b21fdad..5e33c14 100644
+--- a/app/DshIOS/Views/ElyraView.swift
++++ b/app/DshIOS/Views/ElyraView.swift
+@@ -18,2 +18,6 @@ private actor ElyraFiles {
+ }
++private struct PhonePreview:Identifiable {
++    let id:String
++    let text:String
++}
+ struct ElyraView:View {
+@@ -28,4 +32,3 @@ struct ElyraView:View {
+     @State private var rows=[ElyraPacket]()
+-    @State private var inbox=""
+-    @State private var showPhone=false
++    @State private var phonePreview:PhonePreview?
+     @State private var files=ElyraFiles()
+@@ -110,3 +113,3 @@ struct ElyraView:View {
+                                 Button("在手机操控中预览"){
+-                                    inbox=item.text;showPhone=true
++                                    phonePreview=PhonePreview(id:item.id,text:item.text)
+                                     Task {await sync(ElyraPacket("ack",text:"手机已打开草稿，未确认执行",id:item.id))}
+@@ -128,4 +131,4 @@ struct ElyraView:View {
+         .onDisappear{voice.stop()}
+-        .sheet(isPresented:$showPhone){ NavigationStack {PhoneControlView(initialInstruction:inbox)
+-            .toolbar {ToolbarItem(placement:.cancellationAction){Button("关闭"){showPhone=false}}}
++        .sheet(item:$phonePreview){ preview in NavigationStack {PhoneControlView(initialInstruction:preview.text)
++            .toolbar {ToolbarItem(placement:.cancellationAction){Button("关闭"){phonePreview=nil}}}
+         }}
+diff --git a/app/DshIOS/Views/MainView.swift b/app/DshIOS/Views/MainView.swift
+index 5febdf4..6a7502e 100644
+--- a/app/DshIOS/Views/MainView.swift
++++ b/app/DshIOS/Views/MainView.swift
+@@ -49,2 +49,3 @@ struct MainView: View {
+     @State private var selection: String?
++    @State private var omni: OmniTarget?
+     @State private var starPage: StarPage?
+@@ -60,3 +61,3 @@ struct MainView: View {
+         case .team: openBots([])
+-        case .callStarted: mediaPlayer.interruptForVoice()
++        case .callStarted(let video): omni=OmniTarget(name:"弥音",video:video,role:"温柔自然的陪伴助手")
+         case .audio: mediaPlayer.interruptForVoice()
+@@ -311,2 +312,3 @@ struct MainView: View {
+         })
++        .fullScreenCover(item:$omni){ OmniScreen(target:$0) }
+         .fullScreenCover(item: $starPage, onDismiss: returnFromStar) { page in
+diff --git a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+new file mode 100644
+index 0000000..48e3d7d
+--- /dev/null
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -0,0 +1,351 @@
++import SwiftUI
++import Combine
++import AVFoundation
++import CoreImage
++
++struct OmniSettings: View {
++    @AppStorage("omni.workspace") var workspace = ""
++    @AppStorage("omni.model") var model = "qwen3-omni-flash-realtime"
++    @AppStorage("omni.voice") var voice = "Cherry"
++    @State private var key = ""
++    @State private var status = ""
++    @State private var remove = false
++    var body: some View {
++        Form {
++            Section("弥音与 Bot 共用 · 北京地域") {
++                SecureField("百炼 API Key",text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
++                Button("保存到本机钥匙串") {
++                    let clean=key.trimmingCharacters(in:.whitespacesAndNewlines)
++                    guard (20...512).contains(clean.count),!clean.contains(where:{$0.isWhitespace}) else{status="密钥格式不正确";return}
++                    do { try XXVault.change(clean); key=""; NotificationCenter.default.post(name:.xxKeyChanged,object:nil);status="已保存" }
++                    catch { status="保存失败" }
++                }.disabled(!key.trimmingCharacters(in:.whitespacesAndNewlines).hasPrefix("sk-"))
++                Text(status).font(.footnote)
++                Button("删除共用密钥",role:.destructive){remove=true}
++            }
++            Section("实时通话 · 自动保存") {
++                TextField("业务空间 ID（旧版北京地址可留空）",text:$workspace)
++                LabeledContent("模型"){TextField("模型",text:$model)}
++                LabeledContent("音色"){TextField("音色",text:$voice)}
++                Button("恢复通话默认值"){model="qwen3-omni-flash-realtime";voice="Cherry"}
++            }.textInputAutocapitalization(.never).autocorrectionDisabled()
++            Text("使用支持 Omni 实时模型的百炼密钥。与弥音文字、生图共用，更换前请保留旧密钥。通话向百炼传输音频，视频另发送约每秒一帧，按服务商计费。Bot 仅传名称和角色，不同步聊天历史。")
++        }.navigationTitle("千问语音与视频")
++        .onAppear{status=((try? XXVault.read()) ?? "").isEmpty ? "尚未配置":"已配置，密钥不回显"}
++        .confirmationDialog("同时清除弥音密钥？",isPresented:$remove){
++            Button("删除",role:.destructive){ do {try XXVault.change(nil);NotificationCenter.default.post(name:.xxKeyChanged,object:nil);status="已删除"}catch{status="删除失败"} }
++        }
++    }
++}
++
++private final class OmniFrames:NSObject,AVCaptureVideoDataOutputSampleBufferDelegate,@unchecked Sendable {
++    let session=AVCaptureSession()
++    let queue=DispatchQueue(label:"xingcat.frames")
++    let context=CIContext()
++    var last=Date.distantPast
++    var send:((Data)->Void)?
++    func setup(_ position:AVCaptureDevice.Position) throws {
++        guard let device=AVCaptureDevice.default(.builtInWideAngleCamera,for:.video,position:position) else {throw URLError(.resourceUnavailable)}
++        let input=try AVCaptureDeviceInput(device:device)
++        session.beginConfiguration()
++        defer { session.commitConfiguration() }
++        session.automaticallyConfiguresApplicationAudioSession=false
++        session.sessionPreset = .vga640x480
++        session.inputs.forEach{session.removeInput($0)}
++        guard session.canAddInput(input) else {throw URLError(.resourceUnavailable)}
++        session.addInput(input)
++        if session.outputs.isEmpty {
++            let out=AVCaptureVideoDataOutput()
++            out.alwaysDiscardsLateVideoFrames=true
++            out.setSampleBufferDelegate(self,queue:queue)
++            guard session.canAddOutput(out) else {throw URLError(.cannotCreateFile)}
++            session.addOutput(out)
++        }
++        if let c=session.outputs.first?.connection(with:.video),c.isVideoRotationAngleSupported(90){c.videoRotationAngle=90}
++    }
++    func captureOutput(_ output:AVCaptureOutput,didOutput sampleBuffer:CMSampleBuffer,from connection:AVCaptureConnection) {
++        guard -last.timeIntervalSinceNow >= 1,let buffer=CMSampleBufferGetImageBuffer(sampleBuffer) else{return}
++        last=Date()
++        if let jpg=context.jpegRepresentation(of:CIImage(cvPixelBuffer:buffer),colorSpace:CGColorSpaceCreateDeviceRGB(),options:[:]),jpg.count<500000 {send?(jpg)}
++    }
++}
++private final class OmniPreviewLayer:UIView {
++    override class var layerClass:AnyClass { AVCaptureVideoPreviewLayer.self }
++}
++private struct OmniPreview:UIViewRepresentable {
++    let session:AVCaptureSession
++    func makeUIView(context:Context)->UIView {
++        let view=OmniPreviewLayer()
++        let layer=view.layer as! AVCaptureVideoPreviewLayer
++        layer.session=session;layer.videoGravity = .resizeAspectFill
++        return view
++    }
++    func updateUIView(_ view:UIView,context:Context){}
++}
++
++@MainActor private final class OmniLine:ObservableObject {
++    @Published var state="准备通话"
++    @Published var words=""
++    @Published var muted=false
++    @Published var live=false
++    @Published var busy=false
++    @Published var preview=false
++    let frames=OmniFrames()
++    private let engine=AVAudioEngine(), speaker=AVAudioPlayerNode()
++    private var socket:URLSessionWebSocketTask?
++    private var generation=UUID()
++    private var tap=false,active=false,front=true
++    private var heard=false,interrupted=false
++    private var pending=0
++    private let output=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
++    func finish(_ message:String="通话已结束"){
++        generation=UUID(); live=false;busy=false;state=message
++        socket?.cancel(with:.goingAway,reason:nil);socket=nil
++        if tap {engine.inputNode.removeTap(onBus:0);tap=false}
++        if engine.isRunning {engine.stop()}
++        if speaker.engine != nil {speaker.stop()}
++        frames.queue.async { [frames] in frames.session.stopRunning() }
++        preview=false
++        if active {try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation);active=false}
++    }
++    func flip(){
++        guard live,preview else{return}
++        front.toggle()
++        do {try frames.setup(front ? .front : .back)} catch {finish("镜头切换失败，请重拨")}
++    }
++    func begin(_ target:OmniTarget) async {
++        guard !busy else{return}
++        guard !CallCenter.shared.active else {state="请先结束已有语音通话";return}
++        let id=UUID();generation=id;busy=true;state="正在连接千问…";words="";heard=false;muted=false;front=true;interrupted=false;pending=0
++        let defaults=UserDefaults.standard
++        let ws=defaults.string(forKey:"omni.workspace") ?? ""
++        let model=defaults.string(forKey:"omni.model") ?? "qwen3-omni-flash-realtime"
++        let voice=defaults.string(forKey:"omni.voice") ?? "Cherry"
++        guard let key=try? XXVault.read(),!key.isEmpty, !voice.isEmpty,
++              ws.isEmpty || ws.range(of:"^[a-zA-Z0-9-]{1,63}$",options:.regularExpression) != nil,
++              model.range(of:"^qwen[a-zA-Z0-9.-]*omni[a-zA-Z0-9.-]*realtime[a-zA-Z0-9.-]*$",options:.regularExpression) != nil
++        else {finish("请检查千问密钥、业务空间和实时模型");return}
++        let host=ws.isEmpty ? "dashscope.aliyuncs.com":ws+".cn-beijing.maas.aliyuncs.com"
++        guard let url=URL(string:"wss://"+host+"/api-ws/v1/realtime?model="+model) else {finish("地址错误");return}
++        let mic=await AVCaptureDevice.requestAccess(for:.audio)
++        guard id==generation else{return}
++        guard mic else {finish("请在系统设置中允许麦克风");return}
++        if target.video {
++            let ok=await AVCaptureDevice.requestAccess(for:.video)
++            guard id==generation else{return}
++            guard ok else {finish("请在系统设置中允许相机");return}
++        }
++        XXPages.pauseWebAudio()
++        NotificationCenter.default.post(name:.xxWebAudio,object:nil)
++        var req=URLRequest(url:url,timeoutInterval:20)
++        req.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")
++        let s=URLSession.shared.webSocketTask(with:req)
++        socket=s;s.resume()
++        Task { [weak self] in
++            try? await Task.sleep(for:.seconds(20))
++            if let self,self.generation==id,!self.live {self.finish("连接超时，请检查网络及模型权限")}
++        }
++        do {
++            while id==generation {
++                let msg=try await s.receive()
++                guard generation==id else{return}
++                let data:Data
++                switch msg {case .data(let d):data=d;case .string(let t):data=Data(t.utf8);@unknown default:continue}
++                guard let e=try JSONSerialization.jsonObject(with:data) as? [String:Any],let type=e["type"] as? String else{continue}
++                switch type {
++                case "session.created":
++                    post(OmniWire.config(model:model,voice:voice,target:target))
++                case "session.updated" where !live:
++                    try activate(id,target.video); live=true;state="正在聆听"
++                case "input_audio_buffer.speech_started":
++                    interrupted=true
++                    if live {speaker.stop();speaker.play()}
++                    state="正在聆听";words=""
++                case "input_audio_buffer.speech_stopped": state="正在思考…"
++                case "response.created": interrupted=false;words=""
++                case "response.audio.delta","response.output_audio.delta":
++                    if live,!interrupted,let str=e["delta"] as? String,let chunk=Data(base64Encoded:str){play(chunk)}
++                case "response.audio_transcript.delta","response.output_audio_transcript.delta":
++                    if !interrupted {words += e["delta"] as? String ?? ""}
++                case "response.done":
++                    if let r=e["response"] as? [String:Any],r["status"] as? String == "failed" {finish("回复失败，请检查模型权限和余额");return}
++                    state="已连接 · 可随时说话"
++                case "error":
++                    let code=(e["error"] as? [String:Any])?["code"] as? String ?? ""
++                    finish("千问返回错误 "+String(code.prefix(48))+"，请检查密钥、模型和音色");return
++                default:break
++                }
++            }
++        } catch {if id==generation {finish("连接或音视频启动失败，请检查权限、网络和百炼配置")}}
++    }
++    private func post(_ obj:[String:Any]){
++        guard let s=socket,let d=try? JSONSerialization.data(withJSONObject:obj) else{return}
++        if pending>48 {finish("网络过慢，请重新连接");return}
++        pending+=1
++        let id=generation
++        s.send(.string(String(decoding:d,as:UTF8.self))){ [weak self] err in
++            Task { @MainActor in
++                guard let self,self.generation==id else{return}
++                self.pending-=1
++                if err != nil {self.finish("通话连接中断")}
++            }
++        }
++    }
++    private func activate(_ id:UUID,_ video:Bool)throws {
++        let session=AVAudioSession.sharedInstance()
++        try session.setCategory(.playAndRecord,mode:.videoChat,options:[.defaultToSpeaker,.allowBluetooth])
++        try session.setActive(true);active=true
++        let input=engine.inputNode
++        if speaker.engine==nil {engine.attach(speaker)}
++        try input.setVoiceProcessingEnabled(true)
++        engine.connect(speaker,to:engine.mainMixerNode,format:output)
++        let source=input.outputFormat(forBus:0)
++        guard source.sampleRate>0,let pcm=AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:16000,channels:1,interleaved:false),let converter=AVAudioConverter(from:source,to:pcm) else {throw URLError(.cannotDecodeRawData)}
++        input.installTap(onBus:0,bufferSize:2048,format:source){ [weak self] buf,_ in
++            guard let out=AVAudioPCMBuffer(pcmFormat:pcm,frameCapacity:AVAudioFrameCount(Double(buf.frameLength)*16000/source.sampleRate)+64) else{return}
++            var used=false
++            let status=converter.convert(to:out,error:nil){_,flag in
++                if used {flag.pointee = .noDataNow;return nil}
++                used=true;flag.pointee = .haveData;return buf
++            }
++            guard status != .error,out.frameLength>0,let ptr=out.int16ChannelData else{return}
++            let chunk=Data(bytes:ptr[0],count:Int(out.frameLength)*2)
++            Task { @MainActor in
++                guard let self,self.generation==id,self.live,!self.muted else{return}
++                self.post(["type":"input_audio_buffer.append","audio":chunk.base64EncodedString()])
++                self.heard=true
++            }
++        }
++        tap=true;try engine.start();speaker.play()
++        if video {
++            try frames.setup(.front)
++            frames.send={ [weak self] d in
++                Task { @MainActor in
++                    guard let self,self.generation==id,self.live,self.heard,!self.muted else{return}
++                    self.post(["type":"input_image_buffer.append","image":d.base64EncodedString()])
++                }
++            }
++            preview=true
++            frames.queue.async { [frames] in frames.session.startRunning() }
++        }
++    }
++    private func play(_ d:Data){
++        guard let buf=OmniWire.decode(d,format:output) else{return}
++        speaker.scheduleBuffer(buf);state="正在回答"
++    }
++}
++struct OmniScreen:View {
++    let target:OmniTarget
++    @StateObject private var line=OmniLine()
++    @Environment(\.dismiss) private var dismiss
++    @Environment(\.scenePhase) private var phase
++    @State private var settings=false
++    var body:some View {
++        ZStack {
++            LinearGradient(colors:[Color.indigo.opacity(0.65),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
++            if line.preview {OmniPreview(session:line.frames.session).ignoresSafeArea()}
++            VStack(spacing:18) {
++                Text(target.name).font(.title2.bold())
++                Text(line.muted ? "已暂停上传":line.state).multilineTextAlignment(.center)
++                Spacer()
++                if !line.preview {CatMark().frame(width:116,height:116).clipShape(Circle())}
++                Spacer()
++                if !line.words.isEmpty {Text(line.words).lineLimit(5).truncationMode(.head).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))}
++                if !line.busy {
++                    Text(target.video ? "接通后将音频和约每秒一帧的画面发送给千问，返回语音与字幕。":"接通后将麦克风音频发送给千问，返回语音与字幕。").font(.footnote)
++                    Button("千问通话设置"){settings=true}
++                    Button(target.video ? "接通视频":"接通语音"){Task{await line.begin(target)}}.buttonStyle(.borderedProminent)
++                }
++                HStack(spacing:24){
++                    if line.live {
++                        Button {line.muted.toggle()} label:{Image(systemName:line.muted ? "mic.slash.fill":"mic.fill").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel(line.muted ? "恢复上传":"暂停上传")
++                        if target.video {Button {line.flip()} label:{Image(systemName:"camera.rotate").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel("切换镜头")}
++                    }
++                    Button {line.finish();dismiss()} label:{Image(systemName:"phone.down.fill").frame(width:64,height:64).background(.red,in:Circle())}.accessibilityLabel("挂断")
++                }
++            }.padding().shadow(radius:3)
++        }.foregroundStyle(.white).preferredColorScheme(.dark)
++        .sheet(isPresented:$settings){NavigationStack {OmniSettings().toolbar{Button("完成"){settings=false}}}}
++        .onDisappear{line.finish()}
++        .onChange(of:phase){_,p in if p == .background {line.finish("已转入后台，通话结束")}}
++        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in if line.busy {line.finish("通话被系统中断")}}
++    }
++}
++
++import WebKit
++struct MusicPortal104: View {
++    @ObservedObject var player:StarPlayer
++    @AppStorage("music104.feeds") private var feeds=""
++    @State private var draft=""
++    @State private var query=""
++    @State private var current=""
++    @State private var items=[StarSource]()
++    @State private var info=""
++    @State private var website=false
++    var body:some View {
++        List {
++            Button {player.interruptForVoice();website=true} label: {Label("YouTube Music · 官方网页",systemImage:"play.rectangle")}
++            Section("订阅自己的 HTTPS M3U 歌单") {
++                TextField("https://…/list.m3u",text:$draft).textInputAutocapitalization(.never).keyboardType(.URL)
++                Button("订阅并读取"){
++                    let input=draft.trimmingCharacters(in:.whitespacesAndNewlines)
++                    guard let u=URL(string:input),u.scheme=="https",u.host != nil,u.password==nil,u.user==nil,u.query==nil,u.fragment==nil,!input.contains("\n") else{info="请使用不带凭据的 HTTPS 地址";return}
++                    var list=feeds.components(separatedBy:"\n").filter{!$0.isEmpty && $0 != input}
++                    list.insert(input,at:0);feeds=list.prefix(20).joined(separator:"\n")
++                    current=input;draft=""
++                }
++                ForEach(feeds.components(separatedBy:"\n").filter{!$0.isEmpty},id:\.self){ link in
++                    Button(link){current=link}.lineLimit(1).swipeActions {
++                        Button("退订",role:.destructive){
++                            feeds=feeds.components(separatedBy:"\n").filter{$0 != link}.joined(separator:"\n")
++                            if current==link {current="";items=[];info=""}
++                        }
++                    }
++                }
++            }
++            Text(info).font(.footnote)
++            if !items.isEmpty {
++                TextField("在歌单中搜索",text:$query)
++                Button("加入媒体库"){do{try player.add(items); info="已导入"}catch{info="未导入，请检查重复项或存储"}}
++                ForEach(items.filter{query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)}){ song in
++                    Button {player.play(song)} label:{Label(song.name,systemImage:"play.circle")}
++                }
++            }
++        }.navigationTitle("音乐平台").sheet(isPresented:$website){
++            NavigationStack { MusicWeb104().navigationTitle("YouTube Music").navigationBarTitleDisplayMode(.inline).toolbar{Button("关闭"){website=false}} }
++        }.task(id:current){
++            guard let url=URL(string:current),!current.isEmpty else{return}
++            items=[]; info="读取歌单…"
++            do {
++                let (bytes,res)=try await URLSession.shared.bytes(from:url)
++                guard res.url?.scheme=="https",(res as? HTTPURLResponse)?.statusCode==200 else{throw URLError(.badServerResponse)}
++                var data=Data()
++                for try await byte in bytes {
++                    guard data.count<262144 else {throw URLError(.dataLengthExceedsMaximum)}
++                    data.append(byte)
++                }
++                try Task.checkCancellation()
++                items=try StarSource.parse(String(decoding:data,as:UTF8.self),name:"",kind:.music)
++                info="共 \(items.count) 首"
++            } catch {if !Task.isCancelled {info="读取失败，请提供 256 KB 以内含 HTTPS 直链的 M3U 歌单"}}
++        }
++    }
++}
++private struct MusicWeb104:UIViewRepresentable {
++    class Delegate:NSObject,WKNavigationDelegate {
++        func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void){
++            guard let url=action.request.url,url.scheme=="https",let host=url.host,
++                  host=="youtube.com" || host.hasSuffix(".youtube.com") || host=="accounts.google.com" || host=="consent.google.com" else {decisionHandler(.cancel);return}
++            decisionHandler(.allow)
++        }
++    }
++    func makeCoordinator()->Delegate {Delegate()}
++    func makeUIView(context:Context)->WKWebView {
++        let config=WKWebViewConfiguration();config.allowsInlineMediaPlayback=true
++        config.websiteDataStore = .nonPersistent()
++        let web=WKWebView(frame:.zero,configuration:config)
++        web.navigationDelegate=context.coordinator;web.allowsBackForwardNavigationGestures=true
++        web.load(URLRequest(url:URL(string:"https://music.youtube.com/")!));return web
++    }
++    func updateUIView(_ view:WKWebView,context:Context){}
++}
+diff --git a/app/DshIOS/Views/OmniWire.swift b/app/DshIOS/Views/OmniWire.swift
+new file mode 100644
+index 0000000..2e1164a
+--- /dev/null
++++ b/app/DshIOS/Views/OmniWire.swift
+@@ -0,0 +1,30 @@
++import Foundation
++import AVFoundation
++
++enum OmniWire {
++    static func config(model:String,voice:String,target:OmniTarget)->[String:Any] {
++        var cfg:[String:Any]=["modalities":["text","audio"],"voice":voice,"input_audio_format":"pcm","output_audio_format":"pcm","turn_detection":["type":"server_vad","silence_duration_ms":650] as [String:Any],"instructions":"你是"+target.name+"。"+String(target.role.prefix(500))+"。请自然简短地用中文语音回答。只在收到图像时描述画面。"]
++        if model.hasPrefix("qwen3.8") || model.hasPrefix("qwen3.5") {
++            cfg.removeValue(forKey:"input_audio_format");cfg.removeValue(forKey:"output_audio_format");cfg.removeValue(forKey:"voice")
++            cfg["audio"]=["input":["format":["type":"pcm","sample_rate":16000]],"output":["voice":voice,"format":["type":"pcm","sample_rate":24000]]] as [String:Any]
++        }
++        return ["type":"session.update","session":cfg]
++    }
++    static func decode(_ d:Data,format output:AVAudioFormat)->AVAudioPCMBuffer? {
++        guard d.count.isMultiple(of:2) else{return nil}
++        let n=d.count/2
++        guard n>0,let buf=AVAudioPCMBuffer(pcmFormat:output,frameCapacity:AVAudioFrameCount(n)),let dest=buf.floatChannelData?[0] else{return nil}
++        buf.frameLength=AVAudioFrameCount(n)
++        d.withUnsafeBytes { (raw:UnsafeRawBufferPointer) in
++            for i in 0..<n { dest[i]=Float(Int16(littleEndian:raw.loadUnaligned(fromByteOffset:i*2,as:Int16.self)))/32768 }
++        }
++        return buf
++    }
++}
++
++struct OmniTarget: Identifiable {
++    let id = UUID()
++    let name: String
++    let video: Bool
++    var role = ""
++}
+diff --git a/app/DshIOS/Views/StarCompanion.swift b/app/DshIOS/Views/StarCompanion.swift
+index b04e257..a8f09bb 100644
+--- a/app/DshIOS/Views/StarCompanion.swift
++++ b/app/DshIOS/Views/StarCompanion.swift
+@@ -305,3 +305,3 @@ enum StarPage: String, Identifiable {
+ enum StarExit {
+-    case back, team, models, callStarted, audio, space(StarPage), draft(String), mini, remote, connectors, schedules, plugins
++    case back, team, models, callStarted(Bool), audio, space(StarPage), draft(String), mini, remote, connectors, schedules, plugins
+ }
+@@ -335,3 +335,3 @@ extension EnvironmentValues {
+         case "team": exit = .team
+-        case "callStarted" where persistent: exit = .callStarted
++        case "callStarted" where persistent: exit = .callStarted(object["video"] == "1")
+         case "audio":
+diff --git a/app/DshIOS/Views/StarMedia.swift b/app/DshIOS/Views/StarMedia.swift
+index e4c8c3b..24d3b67 100644
+--- a/app/DshIOS/Views/StarMedia.swift
++++ b/app/DshIOS/Views/StarMedia.swift
+@@ -338,2 +338,3 @@ struct StarMedia: View {
+                 if !managing {
++                    NavigationLink { MusicPortal104(player:player) } label: { Label("音乐平台 · YouTube Music 与歌单",systemImage:"music.note.list") }
+                     NavigationLink { CatCatalog(player:player) } label: { Label("在线发现 · 电台与视频",systemImage:"globe") }
+@@ -511,2 +512,3 @@ struct StarProfile: View {
+                 Section("Anget") {
++                    NavigationLink { OmniSettings() } label:{Label("千问语音与视频",systemImage:"video.fill")}
+                     NavigationLink { CatAppearance() } label: {
+diff --git a/app/LiveActivity/DshLiveActivity.swift b/app/LiveActivity/DshLiveActivity.swift
+index 76608fe..862f457 100644
+--- a/app/LiveActivity/DshLiveActivity.swift
++++ b/app/LiveActivity/DshLiveActivity.swift
+@@ -58,3 +58,3 @@ struct DshLiveActivity: Widget {
+                         Dot(phase: state.phase)
+-                        Mark()
++                        Mark(state:state)
+                     }
+@@ -92,2 +92,4 @@ struct DshLiveActivity: Widget {
+                             .foregroundStyle(Tint.of(state.phase))
++                    } else if state.phase == .done {
++                        Text("结束").font(.caption2)
+                     } else {
+@@ -159,3 +161,3 @@ private struct LockScreenView: View {
+             HStack(spacing: 6) {
+-                Dot(phase: state.phase)
++                Mark(state:state)
+                 Text(Label.phase(state)).font(.caption.weight(.semibold)).foregroundStyle(Tint.of(state.phase))
+@@ -255,3 +257,3 @@ private struct CompactLeading: View {
+             }
+-            Mark()
++            Mark(state:state)
+         }
+@@ -268,3 +270,3 @@ private struct CompactLeading: View {
+             if limited {
+-                Mark().foregroundStyle(Tint.of(state.phase))
++                Mark(state:state).foregroundStyle(Tint.of(state.phase))
+             } else {
+@@ -279,4 +281,14 @@ private struct CompactLeading: View {
+ private struct Mark: View {
+-    var body: some View {
+-        Image(systemName: "fish.fill").font(.system(size: 14, weight: .bold)).accessibilityLabel("Fish Pocket")
++    let state:DshActivityAttributes.ContentState
++    var body:some View {
++        HStack(spacing:1) {
++            Image(systemName:"cat.fill")
++            Image(systemName:state.phase == .running ? "pawprint.fill" : state.phase == .done ? "flag.fill" : "pause.fill")
++                .font(.system(size:8))
++        }
++        .font(.system(size:13,weight:.bold))
++        .foregroundStyle(Tint.of(state.phase))
++        .contentTransition(.symbolEffect(.replace))
++        .animation(.easeInOut(duration:0.3),value:state.step)
++        .accessibilityLabel(Text(Label.phase(state)))
+     }
+@@ -310,5 +322,5 @@ private enum Label {
+         case .running: String(localized: "进行中")
+-        case .approval: String(localized: "等你允许")
+-        case .question: String(localized: "等你回答")
+-        case .done: String(localized: "已完成")
++        case .approval: String(localized: "已暂停 · 待授权")
++        case .question: String(localized: "已暂停 · 待回答")
++        case .done: String(localized: "已结束")
+         }
+diff --git a/app/project.yml b/app/project.yml
+index e12974d..13cb80c 100644
+--- a/app/project.yml
++++ b/app/project.yml
+@@ -32,3 +32,3 @@ settings:
+     MARKETING_VERSION: "10.0"
+-    CURRENT_PROJECT_VERSION: "103"
++    CURRENT_PROJECT_VERSION: "104"
+     # UI strings: SwiftUI literals and String(localized:) go to the String Catalog at build time.
+diff --git a/build-xingxian.sh b/build-xingxian.sh
+index 682f88b..f3accfd 100755
+--- a/build-xingxian.sh
++++ b/build-xingxian.sh
+@@ -45,3 +45,3 @@ COPYFILE_DISABLE=1 zip -qry XingXian-Pro-v10-unsigned.ipa Payload
+ unzip -tq XingXian-Pro-v10-unsigned.ipa
+-python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 103
++python3 "$root/verification/check_ipa.py" XingXian-Pro-v10-unsigned.ipa 10.0 104
+ mv XingXian-Pro-v10-unsigned.ipa "$root/XingXian-Pro-v10-unsigned.ipa"
+diff --git a/verification/Omni.swift b/verification/Omni.swift
+new file mode 100644
+index 0000000..6f34a87
+--- /dev/null
++++ b/verification/Omni.swift
+@@ -0,0 +1,22 @@
++import Foundation
++import AVFoundation
++@main struct CheckOmni {
++    static func main() throws {
++        let format=AVAudioFormat(standardFormatWithSampleRate:24000,channels:1)!
++        let data=Data([0,128,0,0,255,127])
++        let audio=OmniWire.decode(data,format:format)!
++        precondition(audio.frameLength==3)
++        let p=audio.floatChannelData![0]
++        precondition(p[0] == -1 && p[1] == 0 && p[2] > 0.999)
++        precondition(OmniWire.decode(Data([1]),format:format)==nil)
++        for m in ["qwen3-omni-flash-realtime","qwen3.5-omni-flash-realtime","qwen3.8-omni-flash-realtime"] {
++            let cfg=OmniWire.config(model:m,voice:"Cherry",target:OmniTarget(name:"测试",video:true))
++            let session=cfg["session"] as! [String:Any]
++            precondition((session["turn_detection"] as? [String:Any])?["type"] as? String == "server_vad")
++            precondition((session["modalities"] as? [String])==["text","audio"])
++            let json=try JSONSerialization.data(withJSONObject:cfg)
++            precondition(!json.isEmpty)
++        }
++        print("Omni session JSON and PCM16 decoding PASS")
++    }
++}
+diff --git a/verification/commands.swift b/verification/commands.swift
+index 7f13eba..55dac79 100644
+--- a/verification/commands.swift
++++ b/verification/commands.swift
+@@ -7,2 +7,5 @@ import Foundation
+             ("淘宝搜索耳机 & 数据线",.shop,"耳机 & 数据线"),
++            ("发短信给小李说今晚八点微信开会",.message,"今晚八点微信开会"),
++            ("发短信给妈妈：我想说声谢谢",.message,"我想说声谢谢"),
++            ("在淘宝搜索微信打印机",.shop,"微信打印机"),
+             ("打开计算器",.agent,"打开计算器")]
+diff --git a/verification/companion-regress.cjs b/verification/companion-regress.cjs
+index f460a29..2ebb44a 100644
+--- a/verification/companion-regress.cjs
++++ b/verification/companion-regress.cjs
+@@ -36,3 +36,7 @@ assert.equal(await run('persona.gentle'),80);
+ 
+-await run("go('chat'); voiceIn()");
++await run("go('chat'); $('compose104').firstChild.click()");
++assert(await run("!$('attach104').hidden && $('compose104').contains($('inp'))"));
++await run("voiceIn();recog.onresult({results:[[{transcript:'测试草稿'}]]})");
++assert(await run("$('inp').value==='测试草稿' && !messages.length && !$('send').hidden"));
++await run("$('inp').value='';$('inp').dispatchEvent(new Event('input')); voiceIn()");
+ await run("go('home'); recog.onresult({results:[[{transcript:'离开后不该发送'}]]})");
+diff --git a/verification/companion.cjs b/verification/companion.cjs
+index 85dca60..7beb96d 100644
+--- a/verification/companion.cjs
++++ b/verification/companion.cjs
+@@ -49,4 +49,6 @@ await run("openApp('拾笺');$('note').value='</textarea><b>内容</b>';$('note'
+ assert.equal(await run("$('note').value"),'</textarea><b>内容</b>');
+-await run("window.embeddedStar=true;Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:()=>new Promise(r=>window.acceptCamera=r)}});startCall(true);endCall();acceptCamera({getTracks:()=>[{stop(){window.stopped=true}}]})");
+-assert(await run('window.stopped&&!stream&&events.at(-1).action==="callStarted"'));
++await run("window.embeddedStar=true;startCall(true)");
++assert(await run('!stream&&events.at(-1).action==="callStarted"&&events.at(-1).video==="1"'));
++await run("startCall(false)");
++assert(await run('events.at(-1).video==="0"&&!document.querySelector("#callbar button")'));
+ for(const [width,height] of [[320,568],[390,844],[430,932]]){
+diff --git a/verification/life.cjs b/verification/life.cjs
+index 4a9e685..0ed2793 100644
+--- a/verification/life.cjs
++++ b/verification/life.cjs
+@@ -13,2 +13,10 @@ const sucrase=vm.runInNewContext(read('Runtime/miniapp-sucrase.js')+';sucrase')
+  assert(transform('widgets/summary.jsx',true).length>50)
++ const model=transform('model.js',true)
++ assert(model.includes('exports.key')&&model.includes('exports.title')&&model.includes('exports.summary'))
++ const box={exports:{}}
++ vm.runInNewContext(model,{exports:box.exports})
++ const summary=box.exports.summary(box.exports.valid([{name:'燕麦',cents:1250,id:'a',at:1,done:false}]))
++ if(id==='money')assert.equal(summary,'累计 ¥12.50')
++ if(id==='list')assert.equal(summary,'1 项待办')
++ if(id==='note')assert.equal(summary,'1 条随记')
+  const html='<meta charset=utf-8><link rel=stylesheet href="/style.css"><script type=importmap>'+JSON.stringify({imports:{react:'/miniapp-react.js','react/jsx-runtime':'/miniapp-jsx-runtime.js'}})+'</script><div id="app"></div><script type=module>import React from "react";import {createRoot} from "/miniapp-react-dom-client.js";import App from "/app.js";window.fishpocket={storage:{get:async k=>JSON.parse(localStorage.getItem(k)),set:async(k,v)=>localStorage.setItem(k,JSON.stringify(v)),onChange:()=>()=>{}}};createRoot(document.querySelector("#app")).render(React.createElement(App))</script>'

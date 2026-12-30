@@ -14,12 +14,16 @@ cd "$work/XingXian-Pro-v9-final"
 unzip -oq "$base/anget/Anget-V10-B101-delta.zip"
 unzip -oq "$base/anget/Anget-Elyra-B102.zip"
 patch -f -F 0 -p1 < "$base/anget/BotStudio-103.patch"
+patch -f -F 0 -p1 < "$base/anget/Omni104.patch"
+swiftc -frontend -parse app/DshIOS/Views/{Omni104,OmniWire,MainView,StarCompanion,StarMedia}.swift app/DshIOS/PhoneControl/AngetActions.swift app/LiveActivity/DshLiveActivity.swift app/DshIOS/LiveActivityController.swift
 swiftc -frontend -parse app/DshIOS/Views/{BotChatView,BotRoomView,ComposerView,ConversationView,TurnTail}.swift
-grep -q 'CURRENT_PROJECT_VERSION: "103"' app/project.yml
+grep -q 'CURRENT_PROJECT_VERSION: "104"' app/project.yml
 bash -n build-xingxian.sh
 test -s app/DshIOS/MiniApps/MiniAppExamples/anget-list/App.jsx
 echo "Source: $PWD"
 if [ "$mode" = check ]; then exit 0; fi
+swiftc app/DshIOS/Views/OmniWire.swift verification/Omni.swift -o "$work/omni"
+"$work/omni"
 swiftc app/DshIOS/MiniApps/AngetTemplateCopy.swift verification/templates.swift -o "$work/templates"
 "$work/templates"
 swiftc app/DshIOS/Views/StarLibrary.swift verification/LibraryTests.swift -o "$work/media"
