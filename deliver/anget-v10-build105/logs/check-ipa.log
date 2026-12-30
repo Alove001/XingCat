@@ -1,0 +1,14 @@
+XingXian-Pro-v10-unsigned.ipa 246583243 dba01cff1a1a0ebbd7c69bc40d90326acb6ca2b205aa6e50f58390e02ea71ad8
+DS Bot 0.4.7
+Package checks passed
+CFBundleIdentifier=ai.muse.xingxian.pro
+CFBundleShortVersionString=10.0
+CFBundleVersion=105
+CFBundleDisplayName=星弦 Pro
+DshIOSGlobal.app ai.muse.xingxian.pro 105: code object is not signed at all
+DshLiveActivityGlobal.appex ai.muse.xingxian.pro.LiveActivity 105: code object is not signed at all
+DshMiniAppWidgetsGlobal.appex ai.muse.xingxian.pro.MiniAppWidgets 105: code object is not signed at all
+DshShareGlobal.appex ai.muse.xingxian.pro.Share 105: code object is not signed at all
+DshWatchGlobal.app ai.muse.xingxian.pro.watchkitapp 105: code object is not signed at all
+provisioning/cert files: 0
+fixed v7.css present

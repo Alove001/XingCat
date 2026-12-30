@@ -1,0 +1,332 @@
+--- a/app/Companion/v7.css
++++ b/app/Companion/v7.css
+@@ -118,7 +118,7 @@
+ }
+ #home #homevid{display:none!important}#home:after{z-index:2}
+ @media(prefers-color-scheme:light){#top #weather,#top #wtemp,#top #wcond,#top .wglass{color:#211d36!important}}
+-#home #top{overflow:hidden}#home #top>#wbg{display:block;object-fit:cover!important;object-position:50% 44%;opacity:.88;filter:brightness(.65)}#top>#wbg[hidden],#top>#wbg:not([src]){display:none!important}#top:has(#wbg[src]) :is(#wcity,#wcond,#wtemp,#time,button){color:white!important;text-shadow:0 1px 4px #111}
++#home #top{overflow:hidden}#home #top>#wbg{display:block;object-fit:cover!important;object-position:50% 44%;opacity:.88;filter:brightness(.65)}#top>#wbg[hidden],#top>#wbg:not([src]){display:none!important}#top:has(#wbg[src]) :is(#wcity,#wcond,#wtemp,#clock,button){color:white!important;text-shadow:0 1px 4px #111}#home #top:has(#wbg[src]) :is(#wcity,button){background:#17131e80}
+ #top .wglass{background:linear-gradient(90deg,#17131eaa,transparent)!important;text-shadow:0 1px 4px #111}
+ #chat #compose104{display:flex;flex:none;align-items:center;gap:2px;border:1px solid #fff4;background:#19172899;backdrop-filter:blur(24px);border-radius:27px;padding:4px;margin:0}
+ #compose104 #inp{flex:1;width:0;min-width:0;background:none;border:none;padding:10px 3px;line-height:22px;color:white}
+--- a/app/DshIOS/Views/MainView.swift
++++ b/app/DshIOS/Views/MainView.swift
+@@ -88,6 +88,7 @@
+     /// do not change with each redraw of this view.
+     @State private var tabDrawer = TabDrawer()
+     @State private var tab = HomeTab.companion
++    @State private var mediaStack105 = 0
+     @StateObject private var playback = AngetPlayback()
+     private var mediaPlayer:StarPlayer { playback.player }
+     @AppStorage("xx.lastAgentWasSession") private var lastAgentWasSession = false
+@@ -1251,7 +1252,7 @@
+             .tabItem { Label("陪伴", systemImage: "heart") }.tag(HomeTab.companion)
+             agentSpace.tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
+                 .tag(HomeTab.bot).badge(badges.botPending + badges.waiting)
+-            NavigationStack { StarMedia(player: mediaPlayer) }
++            NavigationStack { StarMedia(player: mediaPlayer) }.id(mediaStack105)
+                 .tabItem { Label("影音",systemImage:"headphones") }.tag(HomeTab.media)
+             toolsSpace.tabItem { Label("星阵",systemImage:"square.grid.2x2") }.tag(HomeTab.explore)
+             StarProfile(player:mediaPlayer)
+@@ -1261,6 +1262,8 @@
+             if tab != .media { StarMiniPlayer(player:mediaPlayer) { tab = .media } }
+         }
+         .onReceive(NotificationCenter.default.publisher(for:Shelf105.arrival)){_ in
++            // Leave any page pushed inside the media tab so the new pick is in view.
++            mediaStack105 += 1
+             tab = .media
+         }
+         .onReceive(NotificationCenter.default.publisher(for: .xxWebAudio)) { _ in
+--- a/app/DshIOS/Views/Media105.swift
++++ b/app/DshIOS/Views/Media105.swift
+@@ -10,7 +10,9 @@
+     init(_ url:URL,origin:String,name:String?=nil){
+         self.url=url;self.origin=origin;date=Date()
+         let tail=url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent
+-        self.name=name ?? (tail.isEmpty ? (url.host ?? "影音"):tail)
++        var shown=tail.isEmpty || tail=="/" ? (url.host ?? "影音"):tail
++        if Route105.parse(url) == .youtube,tail=="watch",let v=URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="v"})?.value,!v.isEmpty {shown="YouTube · "+v}
++        self.name=name ?? shown
+     }
+ }
+ @MainActor final class Shelf105:ObservableObject {
+@@ -21,6 +23,7 @@
+     @Published var sites=[Pick105]()
+     @Published var page=0
+     @Published var sheet:Pick105?
++    @Published var reveal=false
+     func record(_ source:StarSource){
+         recent.removeAll{$0.id==source.id || $0.url==source.url}
+         recent.insert(source,at:0);recent=Array(recent.prefix(60));save()
+@@ -32,7 +35,7 @@
+     func suggest(_ url:URL,source:String){
+         guard Route105.parse(url) != nil else{return}
+         picks.removeAll{$0.url==url};picks.insert(Pick105(url,origin:source),at:0)
+-        picks=Array(picks.prefix(40));page=0
++        picks=Array(picks.prefix(40));page=0;sheet=nil;reveal=true
+         NotificationCenter.default.post(name:Self.arrival,object:nil)
+     }
+     func visit(_ pick:Pick105){
+@@ -56,6 +59,7 @@
+     @ObservedObject private var shelf=Shelf105.shared
+     @State private var draft=""
+     @State private var warning=""
++    @FocusState private var typing:Bool
+     private var history:[StarSource] {
+         var seen=Set<URL>()
+         return (shelf.recent+player.sources.filter{$0.lastPlay != nil}).map{ old in
+@@ -69,10 +73,11 @@
+                 HStack {
+                     TextField("网易云、YouTube 或媒体链接",text:$draft)
+                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
++                        .focused($typing).submitLabel(.go).onSubmit{route()}
+                     Button {route()} label:{Image(systemName:"arrow.right.circle.fill").font(.title).frame(width:44,height:44)}.buttonStyle(.borderless).accessibilityLabel("打开链接")
+                 }.padding(.leading,12).background(.thinMaterial,in:Capsule())
+                 if !warning.isEmpty {Text(warning).font(.footnote)}
+-            }.padding(14).background(LinearGradient(colors:[.indigo.opacity(0.25),.pink.opacity(0.13)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
++            }.padding(14).background(LinearGradient(colors:[.indigo.opacity(0.25),.pink.opacity(0.13)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22)).id(ShelfHost105.anchor)
+             Picker("内容",selection:$shelf.page){
+                 Text("推荐").tag(0);Text("播放历史").tag(1);Text("网页").tag(2)
+             }.pickerStyle(.segmented)
+@@ -109,20 +114,41 @@
+                     }}
+                 }
+             }
+-        }.sheet(item:$shelf.sheet){ item in
+-            NavigationStack {
+-                Group {
+-                    if Route105.parse(item.url) == .netease {CloudWeb105(address:item.url)}
+-                    else if Route105.parse(item.url) == .youtube {MusicWeb104(address:item.url)}
+-                    else {MusicPortal104(player:player,initial:item.url.absoluteString)}
+-                }.toolbar{Button("关闭"){shelf.sheet=nil}}
+-            }
+         }
+     }
+     private func route(){
+-        let s=draft.trimmingCharacters(in:.whitespacesAndNewlines)
+-        let input=s.hasPrefix("youtube.com/") || s.hasPrefix("youtu.be/") || s.hasPrefix("www.youtube.com/") || s.hasPrefix("music.youtube.com/") ? "https://"+s:s
+-        guard let url=URL(string:input),Route105.parse(url) != nil else {warning="请提供 HTTPS 音视频文件、M3U、HLS 或网易云、YouTube 链接";return}
+-        warning="";draft="";shelf.open(Pick105(url,origin:"手动打开"),player:player)
++        guard let url=Route105.find(draft) else {warning="请提供 HTTPS 音视频文件、M3U、HLS 或网易云、YouTube 链接";return}
++        typing=false;warning="";draft="";shelf.open(Pick105(url,origin:"手动打开"),player:player)
+     }
+ }
++/// Hosts the shelf's sheet on the list itself: a sheet attached to a Section is copied onto
++/// every row and is dropped when the rows change.
++struct ShelfHost105:ViewModifier {
++    static let anchor="shelf105"
++    let player:StarPlayer
++    let enabled:Bool
++    @ObservedObject private var shelf=Shelf105.shared
++    func body(content:Content)->some View {
++        if enabled {
++            ScrollViewReader { proxy in
++                content.task(id:shelf.reveal){
++                    guard shelf.reveal else{return}
++                    try? await Task.sleep(for:.milliseconds(350))
++                    guard !Task.isCancelled else{return}
++                    withAnimation{proxy.scrollTo(Self.anchor,anchor:.top)}
++                    shelf.reveal=false
++                }
++            }.sheet(item:$shelf.sheet){ item in
++                NavigationStack {
++                    Group {
++                        switch Route105.parse(item.url) {
++                        case .netease: CloudWeb105(address:item.url).navigationTitle("网易云音乐").navigationBarTitleDisplayMode(.inline)
++                        case .youtube: MusicWeb104(address:item.url).navigationTitle("YouTube").navigationBarTitleDisplayMode(.inline)
++                        default: MusicPortal104(player:player,initial:item.url.absoluteString)
++                        }
++                    }.toolbar{Button("关闭"){shelf.sheet=nil}}
++                }
++            }
++        } else {content}
++    }
++}
+--- a/app/DshIOS/Views/Omni104.swift
++++ b/app/DshIOS/Views/Omni104.swift
+@@ -347,11 +347,11 @@
+                 Button("打开链接或订阅歌单"){
+                     let input=draft.trimmingCharacters(in:.whitespacesAndNewlines)
+                     if let link=CloudTrack105.link(input){player.interruptForVoice();webURL=link;website=true;return}
+-                    if let link=URL(string:input),Route105.parse(link) == .youtube {
++                    if let link=Route105.find(input),Route105.parse(link) == .youtube {
+                         player.interruptForVoice();webURL=link;website=true;return
+                     }
+                     if let link=URL(string:input),let kind=Route105.parse(link),kind == .audio || kind == .video {
+-                        Shelf105.shared.open(Pick105(link,origin:"音乐平台"),player:player);return
++                        Shelf105.shared.open(Pick105(link,origin:"音乐平台"),player:player);info="已交给播放器，返回影音页查看";return
+                     }
+                     guard let u=URL(string:input),u.scheme=="https",u.host != nil,u.password==nil,u.user==nil,u.query==nil,u.fragment==nil,!input.contains("\n") else{info="请使用不带凭据的 HTTPS 地址";return}
+                     var list=feeds.components(separatedBy:"\n").filter{!$0.isEmpty && $0 != input}
+@@ -376,7 +376,7 @@
+                 }
+             }
+         }.navigationTitle("音乐平台").onAppear{if draft.isEmpty {draft=initial}}.sheet(isPresented:$website){
+-            NavigationStack { Group {if Route105.parse(webURL) == .netease {CloudWeb105(address:webURL)} else {MusicWeb104(address:webURL)}}.navigationTitle(Route105.parse(webURL) == .netease ? "网易云音乐":"YouTube Music").navigationBarTitleDisplayMode(.inline).toolbar{Button("关闭"){website=false}} }
++            NavigationStack { Group {if Route105.parse(webURL) == .netease {CloudWeb105(address:webURL)} else {MusicWeb104(address:webURL)}}.navigationTitle(Route105.parse(webURL) == .netease ? "网易云音乐":(webURL.host=="music.youtube.com" ? "YouTube Music":"YouTube")).navigationBarTitleDisplayMode(.inline).toolbar{Button("关闭"){website=false}} }
+         }.task(id:current){
+             guard let url=URL(string:current),!current.isEmpty else{return}
+             items=[]; info="读取歌单…"
+@@ -408,13 +408,18 @@
+     class Delegate:NSObject,WKNavigationDelegate {
+         func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void){
+             if action.request.url?.absoluteString=="about:blank" {decisionHandler(.allow);return}
+-            guard let url=action.request.url,url.scheme=="https",let host=url.host,
+-                  host=="youtu.be" || host=="youtube.com" || host.hasSuffix(".youtube.com") || host=="accounts.google.com" || host=="consent.google.com" else {decisionHandler(.cancel);return}
++            if action.targetFrame?.isMainFrame==false,["https","about","blob","data"].contains(action.request.url?.scheme ?? "") {decisionHandler(.allow);return}
++            guard let url=action.request.url,url.scheme=="https",let host=url.host?.lowercased(),
++                  host=="youtu.be" || host=="youtube.com" || host.hasSuffix(".youtube.com") || host=="accounts.google.com" || host=="consent.google.com"
++                  || (host=="www.google.com" && url.path.hasPrefix("/sorry")) else {decisionHandler(.cancel);return}
+             if action.targetFrame==nil {decisionHandler(.cancel);webView.load(action.request);return}
+             decisionHandler(.allow)
+         }
+         func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error){
+-            guard (error as NSError).code != NSURLErrorCancelled else{return}
++            let failure=error as NSError
++            guard failure.code != NSURLErrorCancelled else{return}
++            // A blocked redirect away from a page that is already showing leaves that page in place.
++            if failure.domain=="WebKitErrorDomain",failure.code==102,webView.backForwardList.currentItem != nil {return}
+             webView.loadHTMLString("<meta name=viewport content='width=device-width'><p>无法加载 YouTube，请检查网络和地区可用性。</p>",baseURL:nil)
+         }
+     }
+@@ -427,6 +432,7 @@
+         web.load(URLRequest(url:address));return web
+     }
+     func updateUIView(_ view:WKWebView,context:Context){}
++    static func dismantleUIView(_ web:WKWebView,coordinator:Delegate){web.stopLoading();web.pauseAllMediaPlayback(completionHandler:nil)}
+ }
+ 
+ enum Qwen105 {
+--- a/app/DshIOS/Views/Routes105.swift
++++ b/app/DshIOS/Views/Routes105.swift
+@@ -38,15 +38,36 @@
+         default:return nil
+         }
+     }
++    /// Every HTTPS link inside pasted share text, without the punctuation around it.
++    static func links(_ text:String)->[URL]{
++        let stops=CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:"()<>\"（）【】《》「」，。；！？、"))
++        var found=[URL]()
++        var rest=Substring(text)
++        while let start=rest.range(of:"https://") {
++            let tail=rest[start.lowerBound...]
++            let end=tail.unicodeScalars.firstIndex{stops.contains($0)} ?? tail.endIndex
++            let raw=String(tail[..<end]).trimmingCharacters(in:CharacterSet(charactersIn:".,;!"))
++            if let url=URL(string:raw) {found.append(url)}
++            rest=tail[end...]
++        }
++        return found
++    }
++    static func find(_ text:String)->URL?{
++        let s=text.trimmingCharacters(in:.whitespacesAndNewlines)
++        let bare=["youtube.com/","youtu.be/","www.youtube.com/","m.youtube.com/","music.youtube.com/","music.163.com/","y.music.163.com/"]
++        let input=bare.contains{s.hasPrefix($0)} ? "https://"+s:s
++        if !input.contains(where:{$0.isWhitespace}),let url=URL(string:input),parse(url) != nil {return url}
++        return links(input).first{parse($0) != nil}
++    }
+ }
+ 
+ struct CloudTrack105:Decodable,Identifiable {
+-    struct Artist:Decodable {let name:String}
++    struct Artist:Decodable {let name:String?}
+     let id:Int64
+     let name:String
+     let ar:[Artist]?
+     let artists:[Artist]?
+-    var byline:String {(ar ?? artists ?? []).map(\.name).joined(separator:" · ")}
++    var byline:String {(ar ?? artists ?? []).compactMap(\.name).filter{!$0.isEmpty}.joined(separator:" · ")}
+     var url:URL {URL(string:"https://music.163.com/#/song?id="+String(id))!}
+     private struct Envelope:Decodable {
+         struct Result:Decodable {let songs:[CloudTrack105]?}
+@@ -65,10 +86,7 @@
+         return u
+     }
+     static func link(_ text:String)->URL?{
+-        for part in text.split(whereSeparator:{$0.isWhitespace}) {
+-            if let index=part.range(of:"https://"),let u=URL(string:String(part[index.lowerBound...])),Route105.parse(u) == .netease {return u}
+-        }
+-        return nil
++        Route105.links(text).first{Route105.parse($0) == .netease}
+     }
+     static func request(_ endpoint:String,_ input:String,_ playlist:Bool,_ offset:Int)->URL?{
+         guard let root=base(endpoint),!input.isEmpty,offset>=0 else{return nil}
+@@ -86,6 +104,9 @@
+             items.append(URLQueryItem(name:"type",value:"1"))
+         }
+         parts?.queryItems=items
++        // URLComponents leaves "+" as is, which servers read as a space.
++        let encoded=parts?.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
++        parts?.percentEncodedQuery=encoded
+         return parts?.url
+     }
+ }
+--- a/app/DshIOS/Views/StarMedia.swift
++++ b/app/DshIOS/Views/StarMedia.swift
+@@ -208,7 +208,10 @@
+                 guard let self, self.active?.id == item.id else { return }
+                 let nowPlaying = self.vlc.isPlaying
+                 if self.playing != nowPlaying { self.playing = nowPlaying }
+-                switch self.vlc.state {
++                // VLCKit often leaves `state` at buffering or esAdded while audio is already playing.
++                var state = self.vlc.state
++                if nowPlaying && (state == .buffering || state == .esAdded || state == .opening) { state = .playing }
++                switch state {
+                 case .playing:
+                     if !began {
+                         if item.progress > 0 { self.seek(item.progress) }
+@@ -425,6 +428,7 @@
+             }
+             if let issue = player.issue { Text(issue).foregroundStyle(.red) }
+         }
++        .modifier(ShelfHost105(player:player,enabled:!managing))
+         .modifier(CatGlass()).navigationTitle(managing ? "媒体源":"影音")
+         .searchable(text:$query,prompt:"搜索已添加的媒体")
+         .onChange(of: adding) { _, open in if !open { favorites = false; query = "" } }
+--- a/app/DshIOS/Views/VoiceSettings.swift
++++ b/app/DshIOS/Views/VoiceSettings.swift
+@@ -9,6 +9,7 @@
+     var onReady: (() -> Void)?
+     @State private var preferences = VoicePreferences.shared
+     @AppStorage("asr105") private var qwen=false
++    @State private var qwenMissing=false
+     @State private var checking = false
+     @State private var status: Status?
+ 
+@@ -33,7 +34,8 @@
+                 Toggle("使用千问语音识别",isOn:$qwen)
+                 NavigationLink("千问密钥与实时通话"){ OmniSettings() }
+                 if qwen {Text("松手后将录音发送到千问 qwen3-asr-flash 识别，按百炼用量计费。").font(.footnote)}
+-            }
++                if qwen && qwenMissing {Text("尚未保存百炼密钥，保存后才能按住说话。").font(.footnote).foregroundStyle(.red)}
++            }.groupedRow()
+             if !qwen {
+             Section {
+                 CheckRows(items: VoiceService.offered, selected: VoiceService.current(preferences.source),
+@@ -90,7 +92,9 @@
+         }
+         .groupedList()
+         .scrollDismissesKeyboard(.immediately)
+-        .ownServiceGate(onOwnKey)
++        .ownServiceGate(onOwnKey && !qwen)
++        .onAppear{qwenMissing=((try? XXVault.read()) ?? "").isEmpty}
++        .onReceive(NotificationCenter.default.publisher(for:.xxKeyChanged)){_ in qwenMissing=((try? XXVault.read()) ?? "").isEmpty}
+         .navigationTitle("语音输入")
+         .navigationBarTitleDisplayMode(.inline)
+     }
+--- a/verification/Route105.swift
++++ b/verification/Route105.swift
+@@ -21,6 +21,14 @@
+         let tracks=try CloudTrack105.decode(Data(raw.utf8))
+         precondition(tracks.first?.byline=="示例" && tracks.first?.url.host=="music.163.com")
+     }
++    precondition(Route105.find("看这个 https://youtu.be/abc?si=1。")?.absoluteString=="https://youtu.be/abc?si=1")
++    precondition(Route105.find("m.youtube.com/watch?v=abc")?.host=="m.youtube.com")
++    precondition(Route105.find("https://example.org/page")==nil)
++    precondition(CloudTrack105.link("分享歌单(https://music.163.com/#/playlist?id=100)(@网易云音乐)")?.absoluteString==link)
++    precondition(CloudTrack105.request(root,"分享 https://y.music.163.com/m/playlist?id=100(@网易云音乐)",true,0)?.query?.contains("id=100")==true)
++    precondition(CloudTrack105.request(root,"a+b",false,0)?.absoluteString.contains("a%2Bb")==true)
++    let partial=try CloudTrack105.decode(Data(#"{"code":200,"songs":[{"id":2,"name":"样例","ar":[{"name":null},{"name":"示例"}]}]}"#.utf8))
++    precondition(partial.first?.byline=="示例")
+     print("NetEase metadata and link routing PASS")
+     print("Media route and Omni endpoint PASS")
+  }
