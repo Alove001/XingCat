@@ -1,0 +1,125 @@
+Work: /Users/lume/agent/XingCat-anget-v10-build104/.anget-build-MqCbkvEn
+base.tar.gz: OK
+Anget-V10-B101-delta.zip: OK
+Anget-Elyra-B102.zip: OK
+BotStudio-103.patch: OK
+Omni104.patch: OK
+patching file 'app/DshIOS/Views/BotChatView.swift'
+patching file 'app/DshIOS/Views/BotRoomView.swift'
+patching file 'app/DshIOS/Views/ComposerView.swift'
+patching file 'app/DshIOS/Views/ConversationView.swift'
+patching file 'app/DshIOS/Views/TurnTail.swift'
+patching file 'app/project.yml'
+patching file build-xingxian.sh
+patching file 'app/Companion/mio-full.html'
+patching file 'app/Companion/v7.css'
+patching file 'app/Companion/v7.js'
+patching file 'app/DshIOS/LiveActivityController.swift'
+patching file 'app/DshIOS/MiniApps/AngetTemplateCopy.swift'
+patching file 'app/DshIOS/MiniApps/MiniAppExamples/anget-list/model.js'
+patching file 'app/DshIOS/MiniApps/MiniAppExamples/anget-money/model.js'
+patching file 'app/DshIOS/MiniApps/MiniAppExamples/anget-note/model.js'
+patching file 'app/DshIOS/MiniApps/MiniAppServer.swift'
+patching file 'app/DshIOS/PhoneControl/AngetActions.swift'
+patching file 'app/DshIOS/PhoneControl/AngetCommand.swift'
+patching file 'app/DshIOS/Views/BotChatView.swift'
+patching file 'app/DshIOS/Views/ComposerView.swift'
+patching file 'app/DshIOS/Views/ConversationView.swift'
+patching file 'app/DshIOS/Views/ElyraView.swift'
+patching file 'app/DshIOS/Views/MainView.swift'
+patching file 'app/DshIOS/Views/Omni104.swift'
+patching file 'app/DshIOS/Views/OmniWire.swift'
+patching file 'app/DshIOS/Views/StarCompanion.swift'
+patching file 'app/DshIOS/Views/StarMedia.swift'
+patching file 'app/LiveActivity/DshLiveActivity.swift'
+patching file 'app/project.yml'
+patching file build-xingxian.sh
+patching file 'verification/Omni.swift'
+patching file 'verification/commands.swift'
+patching file 'verification/companion-regress.cjs'
+patching file 'verification/companion.cjs'
+patching file 'verification/life.cjs'
+Source: /Users/lume/agent/XingCat-anget-v10-build104/.anget-build-MqCbkvEn/XingXian-Pro-v9-final
+Omni session JSON and PCM16 decoding PASS
+Three isolated templates PASS
+Media source, double recovery and rollback checks passed
+Command routing and query encoding PASS
+Swift packet PASS
+
+added 1 package in 3s
+list CRUD/reopen/undo PASS
+money CRUD/reopen/undo PASS
+note CRUD/reopen/undo PASS
+[ 'function', 'function', 'sk-ws-', undefined, 24 ]
+PASS
+REGRESS PASS
+12 concurrent + 1 cached → 1 request. Offline and isolation passed
+360 14,69,346,146,0 14,478,346,680,0 25,83,161,105,0 27,621,333,668,0
+375 15,69,360,146,0 15,510,360,712,0 26,83,175,105,0 28,653,347,700,0
+390 16,69,374,146,0 16,542,374,744,0 27,83,190,105,0 29,685,361,732,0
+393 16,69,377,146,0 16,550,377,752,0 27,83,192,105,0 29,693,364,740,0
+402 16,69,386,146,0 16,572,386,774,0 27,83,201,105,0 29,715,373,762,0
+414 17,69,397,146,0 17,594,397,796,0 28,83,213,105,0 30,737,384,784,0
+428 17,69,411,146,0 17,624,411,826,0 28,83,226,105,0 30,767,398,814,0
+430 17,69,413,146,0 17,630,413,832,0 28,83,228,105,0 30,773,400,820,0
+440 18,69,422,146,0 18,654,422,856,0 29,83,238,105,0 31,797,409,844,0
+812 435,9,792,86,0 435,177,792,315,0 446,23,607,45,0 441,262,786,309,0
+932 512,9,912,86,0 512,232,912,370,0 523,23,727,45,0 518,317,906,364,0
+360 14,69,346,146,0 14,478,346,680,0 25,83,161,105,0 27,621,333,668,0
+375 15,69,360,146,0 15,510,360,712,0 26,83,175,105,0 28,653,347,700,0
+390 16,69,374,146,0 16,542,374,744,0 27,83,190,105,0 29,685,361,732,0
+393 16,69,377,146,0 16,550,377,752,0 27,83,192,105,0 29,693,364,740,0
+402 16,69,386,146,0 16,572,386,774,0 27,83,201,105,0 29,715,373,762,0
+414 17,69,397,146,0 17,594,397,796,0 28,83,213,105,0 30,737,384,784,0
+428 17,69,411,146,0 17,624,411,826,0 28,83,226,105,0 30,767,398,814,0
+430 17,69,413,146,0 17,630,413,832,0 28,83,228,105,0 30,773,400,820,0
+440 18,69,422,146,0 18,654,422,856,0 29,83,238,105,0 31,797,409,844,0
+812 435,9,792,86,0 435,177,792,315,0 446,23,607,45,0 441,262,786,309,0
+932 512,9,912,86,0 512,232,912,370,0 523,23,727,45,0 518,317,906,364,0
+360 14,69,346,146,0 14,478,346,680,0 25,83,161,105,0 27,621,333,668,0
+375 15,69,360,146,0 15,510,360,712,0 26,83,175,105,0 28,653,347,700,0
+390 16,69,374,146,0 16,542,374,744,0 27,83,190,105,0 29,685,361,732,0
+393 16,69,377,146,0 16,550,377,752,0 27,83,192,105,0 29,693,364,740,0
+402 16,69,386,146,0 16,572,386,774,0 27,83,201,105,0 29,715,373,762,0
+414 17,69,397,146,0 17,594,397,796,0 28,83,213,105,0 30,737,384,784,0
+428 17,69,411,146,0 17,624,411,826,0 28,83,226,105,0 30,767,398,814,0
+430 17,69,413,146,0 17,630,413,832,0 28,83,228,105,0 30,773,400,820,0
+440 18,69,422,146,0 18,654,422,856,0 29,83,238,105,0 31,797,409,844,0
+812 435,9,792,86,0 435,177,792,315,0 446,23,607,45,0 441,262,786,309,0
+932 512,9,912,86,0 512,232,912,370,0 523,23,727,45,0 518,317,906,364,0
+360 14,69,346,146,0 14,478,346,680,0 25,83,161,105,0 27,621,333,668,0
+375 15,69,360,146,0 15,510,360,712,0 26,83,175,105,0 28,653,347,700,0
+390 16,69,374,146,0 16,542,374,744,0 27,83,190,105,0 29,685,361,732,0
+393 16,69,377,146,0 16,550,377,752,0 27,83,192,105,0 29,693,364,740,0
+402 16,69,386,146,0 16,572,386,774,0 27,83,201,105,0 29,715,373,762,0
+414 17,69,397,146,0 17,594,397,796,0 28,83,213,105,0 30,737,384,784,0
+428 17,69,411,146,0 17,624,411,826,0 28,83,226,105,0 30,767,398,814,0
+430 17,69,413,146,0 17,630,413,832,0 28,83,228,105,0 30,773,400,820,0
+440 18,69,422,146,0 18,654,422,856,0 29,83,238,105,0 31,797,409,844,0
+812 435,9,792,86,0 435,177,792,315,0 446,23,607,45,0 441,262,786,309,0
+932 512,9,912,86,0 512,232,912,370,0 523,23,727,45,0 518,317,906,364,0
+360 14,69,346,146,0 14,478,346,680,0 25,83,161,105,0 27,621,333,668,0
+375 15,69,360,146,0 15,510,360,712,0 26,83,175,105,0 28,653,347,700,0
+390 16,69,374,146,0 16,542,374,744,0 27,83,190,105,0 29,685,361,732,0
+393 16,69,377,146,0 16,550,377,752,0 27,83,192,105,0 29,693,364,740,0
+402 16,69,386,146,0 16,572,386,774,0 27,83,201,105,0 29,715,373,762,0
+414 17,69,397,146,0 17,594,397,796,0 28,83,213,105,0 30,737,384,784,0
+428 17,69,411,146,0 17,624,411,826,0 28,83,226,105,0 30,767,398,814,0
+430 17,69,413,146,0 17,630,413,832,0 28,83,228,105,0 30,773,400,820,0
+440 18,69,422,146,0 18,654,422,856,0 29,83,238,105,0 31,797,409,844,0
+812 435,9,792,86,0 435,177,792,315,0 446,23,607,45,0 441,262,786,309,0
+932 512,9,912,86,0 512,232,912,370,0 523,23,727,45,0 518,317,906,364,0
+360 14,69,346,146,0 14,478,346,680,0 25,83,161,105,0 27,621,333,668,0
+375 15,69,360,146,0 15,510,360,712,0 26,83,175,105,0 28,653,347,700,0
+390 16,69,374,146,0 16,542,374,744,0 27,83,190,105,0 29,685,361,732,0
+393 16,69,377,146,0 16,550,377,752,0 27,83,192,105,0 29,693,364,740,0
+402 16,69,386,146,0 16,572,386,774,0 27,83,201,105,0 29,715,373,762,0
+414 17,69,397,146,0 17,594,397,796,0 28,83,213,105,0 30,737,384,784,0
+428 17,69,411,146,0 17,624,411,826,0 28,83,226,105,0 30,767,398,814,0
+430 17,69,413,146,0 17,630,413,832,0 28,83,228,105,0 30,773,400,820,0
+440 18,69,422,146,0 18,654,422,856,0 29,83,238,105,0 31,797,409,844,0
+812 435,9,792,86,0 435,177,792,315,0 446,23,607,45,0 441,262,786,309,0
+932 512,9,912,86,0 512,232,912,370,0 523,23,727,45,0 518,317,906,364,0
+Admin create, edit, search, download, delete, unauthenticated request PASS
+Admin export → Swift playlist import PASS
+Media source, double recovery and rollback checks passed

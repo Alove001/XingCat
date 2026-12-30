@@ -1,0 +1,11 @@
+XingXian-Pro-v10-unsigned.ipa 246431793 e887ceb2bd34b0f6ed12a34019e2ba069bc3f9be23fcb17b014cd402764e48e9
+DS Bot 0.4.7
+Package checks passed
+CFBundleIdentifier=ai.muse.xingxian.pro
+CFBundleShortVersionString=10.0
+CFBundleVersion=104
+CFBundleDisplayName=星弦 Pro
+codesign: code object is not signed at all
+embedded.mobileprovision: none
+extensions: DshMiniAppWidgetsGlobal.appex DshLiveActivityGlobal.appex DshShareGlobal.appex
+watch: DshWatchGlobal.app

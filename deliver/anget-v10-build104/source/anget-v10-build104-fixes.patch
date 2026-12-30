@@ -1,0 +1,137 @@
+diff -ruN a/app/DshIOS/Views/Anget.swift b/app/DshIOS/Views/Anget.swift
+--- a/app/DshIOS/Views/Anget.swift	2026-12-29 22:29:20
++++ b/app/DshIOS/Views/Anget.swift	2026-12-29 22:29:20
+@@ -67,7 +67,7 @@
+                 }}
+                 Text(notice).font(.footnote)
+             }
+-        }.navigationTitle("皮肤与陪伴")
++        }.navigationTitle("皮肤与陪伴").safeAreaPadding(.bottom, 72)
+         .task(id:photo) {
+             guard let data=try? await photo?.loadTransferable(type:Data.self),let im=UIImage(data:data) else { return }
+             let side:CGFloat=256
+diff -ruN a/app/DshIOS/Views/Omni104.swift b/app/DshIOS/Views/Omni104.swift
+--- a/app/DshIOS/Views/Omni104.swift	2026-12-29 22:29:20
++++ b/app/DshIOS/Views/Omni104.swift	2026-12-29 22:29:20
+@@ -44,6 +44,24 @@
+     let context=CIContext()
+     var last=Date.distantPast
+     var send:((Data)->Void)?
++    private let gate=NSLock()
++    private var epoch=0
++    func token()->Int { gate.lock(); defer { gate.unlock() }; return epoch }
++    func halt(){
++        gate.lock(); epoch+=1; gate.unlock()
++        queue.async { [self] in
++            send=nil
++            if session.isRunning { session.stopRunning() }
++        }
++    }
++    func begin(_ token:Int, send:@escaping (Data)->Void){
++        queue.async { [self] in
++            gate.lock(); let current=epoch; gate.unlock()
++            guard current==token else { return }
++            self.send=send
++            if !session.isRunning { session.startRunning() }
++        }
++    }
+     func setup(_ position:AVCaptureDevice.Position) throws {
+         guard let device=AVCaptureDevice.default(.builtInWideAngleCamera,for:.video,position:position) else {throw URLError(.resourceUnavailable)}
+         let input=try AVCaptureDeviceInput(device:device)
+@@ -104,7 +122,7 @@
+         if tap {engine.inputNode.removeTap(onBus:0);tap=false}
+         if engine.isRunning {engine.stop()}
+         if speaker.engine != nil {speaker.stop()}
+-        frames.queue.async { [frames] in frames.session.stopRunning() }
++        frames.halt()
+         preview=false
+         if active {try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation);active=false}
+     }
+@@ -193,14 +211,16 @@
+     }
+     private func activate(_ id:UUID,_ video:Bool)throws {
+         let session=AVAudioSession.sharedInstance()
+-        try session.setCategory(.playAndRecord,mode:.videoChat,options:[.defaultToSpeaker,.allowBluetooth])
++        try session.setCategory(.playAndRecord,mode:.videoChat,options:[.defaultToSpeaker,.allowBluetoothHFP])
+         try session.setActive(true);active=true
+         let input=engine.inputNode
+         if speaker.engine==nil {engine.attach(speaker)}
+-        try input.setVoiceProcessingEnabled(true)
++        try? input.setVoiceProcessingEnabled(true)
+         engine.connect(speaker,to:engine.mainMixerNode,format:output)
+-        let source=input.outputFormat(forBus:0)
+-        guard source.sampleRate>0,let pcm=AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:16000,channels:1,interleaved:false),let converter=AVAudioConverter(from:source,to:pcm) else {throw URLError(.cannotDecodeRawData)}
++        engine.prepare()
++        var source=input.outputFormat(forBus:0)
++        if source.sampleRate<=0 || source.channelCount==0 { source=input.inputFormat(forBus:0) }
++        guard source.sampleRate>0,source.channelCount>0,let pcm=AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:16000,channels:1,interleaved:false),let converter=AVAudioConverter(from:source,to:pcm) else {throw URLError(.cannotDecodeRawData)}
+         input.installTap(onBus:0,bufferSize:2048,format:source){ [weak self] buf,_ in
+             guard let out=AVAudioPCMBuffer(pcmFormat:pcm,frameCapacity:AVAudioFrameCount(Double(buf.frameLength)*16000/source.sampleRate)+64) else{return}
+             var used=false
+@@ -219,14 +239,14 @@
+         tap=true;try engine.start();speaker.play()
+         if video {
+             try frames.setup(.front)
+-            frames.send={ [weak self] d in
++            let token=frames.token()
++            frames.begin(token){ [weak self] d in
+                 Task { @MainActor in
+                     guard let self,self.generation==id,self.live,self.heard,!self.muted else{return}
+                     self.post(["type":"input_image_buffer.append","image":d.base64EncodedString()])
+                 }
+             }
+             preview=true
+-            frames.queue.async { [frames] in frames.session.startRunning() }
+         }
+     }
+     private func play(_ d:Data){
+@@ -254,21 +274,25 @@
+                 if !line.busy {
+                     Text(target.video ? "接通后将音频和约每秒一帧的画面发送给千问，返回语音与字幕。":"接通后将麦克风音频发送给千问，返回语音与字幕。").font(.footnote)
+                     Button("千问通话设置"){settings=true}
+-                    Button(target.video ? "接通视频":"接通语音"){Task{await line.begin(target)}}.buttonStyle(.borderedProminent)
++                    Button(target.video ? "接通视频":"接通语音"){Task{await line.begin(target)}}.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(Color(red:0.22,green:0.16,blue:0.42))
+                 }
+                 HStack(spacing:24){
+                     if line.live {
+                         Button {line.muted.toggle()} label:{Image(systemName:line.muted ? "mic.slash.fill":"mic.fill").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel(line.muted ? "恢复上传":"暂停上传")
+                         if target.video {Button {line.flip()} label:{Image(systemName:"camera.rotate").frame(width:52,height:52).background(.thinMaterial,in:Circle())}.accessibilityLabel("切换镜头")}
+                     }
+-                    Button {line.finish();dismiss()} label:{Image(systemName:"phone.down.fill").frame(width:64,height:64).background(.red,in:Circle())}.accessibilityLabel("挂断")
++                    Button {line.finish();dismiss()} label:{Image(systemName:"phone.down.fill").frame(width:64,height:64).background(.red,in:Circle())}.accessibilityLabel("挂断").accessibilityAddTraits(.isButton)
+                 }
+             }.padding().shadow(radius:3)
+         }.foregroundStyle(.white).preferredColorScheme(.dark)
+         .sheet(isPresented:$settings){NavigationStack {OmniSettings().toolbar{Button("完成"){settings=false}}}}
+         .onDisappear{line.finish()}
+         .onChange(of:phase){_,p in if p == .background {line.finish("已转入后台，通话结束")}}
+-        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in if line.busy {line.finish("通话被系统中断")}}
++        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){ note in
++            guard line.busy else { return }
++            let raw=note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
++            if raw==AVAudioSession.InterruptionType.began.rawValue { line.finish("通话被系统中断") }
++        }
+     }
+ }
+ 
+@@ -320,10 +344,18 @@
+                 let (bytes,res)=try await URLSession.shared.bytes(from:url)
+                 guard res.url?.scheme=="https",(res as? HTTPURLResponse)?.statusCode==200 else{throw URLError(.badServerResponse)}
+                 var data=Data()
++                var chunk=Data()
++                chunk.reserveCapacity(16384)
+                 for try await byte in bytes {
+-                    guard data.count<262144 else {throw URLError(.dataLengthExceedsMaximum)}
+-                    data.append(byte)
++                    chunk.append(byte)
++                    if chunk.count==16384 {
++                        data.append(chunk)
++                        chunk.removeAll(keepingCapacity:true)
++                        guard data.count<=262144 else {throw URLError(.dataLengthExceedsMaximum)}
++                    }
+                 }
++                data.append(chunk)
++                guard data.count<=262144 else {throw URLError(.dataLengthExceedsMaximum)}
+                 try Task.checkCancellation()
+                 items=try StarSource.parse(String(decoding:data,as:UTF8.self),name:"",kind:.music)
+                 info="共 \(items.count) 首"
